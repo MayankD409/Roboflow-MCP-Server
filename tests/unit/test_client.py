@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ipaddress
 from pathlib import Path
 from typing import Any
 
@@ -20,7 +21,9 @@ from roboflow_mcp.errors import (
     QuotaExceededError,
     RateLimitError,
     RoboflowAPIError,
+    UrlGuardError,
 )
+from roboflow_mcp.safety import urlguard
 
 
 def _make_settings(
@@ -64,10 +67,17 @@ async def test_api_key_is_appended_to_params() -> None:
     assert sent_params["api_key"] == "secret_key"
 
 
+async def _public(_host: str) -> list[ipaddress.IPv4Address | ipaddress.IPv6Address]:
+    return [ipaddress.ip_address("8.8.8.8")]
+
+
 @respx.mock
-async def test_stream_to_file_keeps_api_key_off_other_hosts(tmp_path: Path) -> None:
+async def test_stream_to_file_keeps_api_key_off_other_hosts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Export links live on other hosts; the key must never ride along, and
     a signed query string must reach the host untouched."""
+    monkeypatch.setattr(urlguard, "_resolve_host", _public)
     route = respx.get("https://storage.example/export.zip").mock(
         return_value=httpx.Response(200, content=b"zip-bytes")
     )
@@ -85,20 +95,44 @@ async def test_stream_to_file_keeps_api_key_off_other_hosts(tmp_path: Path) -> N
 
 
 @respx.mock
-async def test_stream_to_file_authenticates_api_paths(tmp_path: Path) -> None:
+async def test_stream_to_file_never_attaches_the_api_key(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Download URLs come from callers, so not even the API host gets the key:
+    that would make the download tool a generic authenticated GET."""
+    monkeypatch.setattr(urlguard, "_resolve_host", _public)
     route = respx.get("https://api.roboflow.com/acme/widgets/1/coco").mock(
         return_value=httpx.Response(200, content=b"zip-bytes")
     )
     async with RoboflowClient(_make_settings("secret_key")) as client:
         await client.stream_to_file(
-            "GET", "/acme/widgets/1/coco", dest=tmp_path / "export.zip"
+            "GET",
+            "https://api.roboflow.com/acme/widgets/1/coco",
+            dest=tmp_path / "export.zip",
         )
 
-    assert route.calls.last.request.url.params["api_key"] == "secret_key"
+    assert "api_key" not in route.calls.last.request.url.params
 
 
 @respx.mock
-async def test_stream_to_file_maps_error_statuses(tmp_path: Path) -> None:
+async def test_stream_to_file_url_guards_relative_urls(tmp_path: Path) -> None:
+    route = respx.get("https://api.roboflow.com/other-ws/secret/1/coco").mock(
+        return_value=httpx.Response(200, content=b"x")
+    )
+    async with RoboflowClient(_make_settings("secret_key")) as client:
+        with pytest.raises(UrlGuardError, match="scheme"):
+            await client.stream_to_file(
+                "GET", "/other-ws/secret/1/coco", dest=tmp_path / "export.zip"
+            )
+
+    assert not route.called
+
+
+@respx.mock
+async def test_stream_to_file_maps_error_statuses(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(urlguard, "_resolve_host", _public)
     respx.get("https://storage.example/export.zip").mock(
         return_value=httpx.Response(500, json={"message": "storage down"})
     )

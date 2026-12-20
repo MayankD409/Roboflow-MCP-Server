@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import time
 from collections import deque
-from collections.abc import Awaitable, Callable
 from pathlib import Path
 from types import TracebackType
 from typing import Any
@@ -41,6 +40,7 @@ from .errors import (
     RateLimitError,
     RoboflowAPIError,
 )
+from .safety.urlguard import validate_url
 
 _DEFAULT_TIMEOUT = 30.0
 _MAX_ATTEMPTS = 3
@@ -357,50 +357,34 @@ class RoboflowClient:
     async def stream_to_file(
         self,
         method: str,
-        path: str,
+        url: str,
         *,
         dest: Path,
-        params: dict[str, Any] | None = None,
         max_bytes: int | None = None,
-        check_url: Callable[[str], Awaitable[object]] | None = None,
     ) -> int:
-        """Stream a response body into ``dest`` and return the byte count.
+        """Stream a download link's body into ``dest`` and return the byte count.
 
         Used by the export-download path to save a potentially large zip
         without buffering the whole thing in memory. Honours the same
         quota + circuit-breaker plumbing as :meth:`request`, but retry is
         disabled because half-written files are hard to recover.
 
-        Unlike :meth:`request`, ``path`` may be an absolute URL on another
-        host (Roboflow's export links redirect to signed storage). The API
-        key is only attached when the URL is on the API host, and never
-        follows a redirect. Redirects are followed by hand, at most
-        ``_MAX_REDIRECTS``, so that ``check_url`` vets every URL off the API
-        host before it is fetched.
+        ``url`` is an absolute download link (Roboflow's export links
+        redirect to signed storage) that may come from a model, so it is
+        treated as untrusted: every URL, the first one and each redirect
+        target, goes through the SSRF guard before it is fetched, redirects
+        are followed by hand (at most ``_MAX_REDIRECTS``), and the API key is
+        never attached.
         """
         destination = Path(dest)
         destination.parent.mkdir(parents=True, exist_ok=True)
-
-        merged_params = dict(params or {})
-        if self._is_api_host(path):
-            merged_params.setdefault(
-                "api_key", self._settings.api_key.get_secret_value()
-            )
 
         await self._bucket.acquire()
         await self._breaker.before_request()
 
         try:
-            # httpx swaps a URL's whole query string for `params`, so pass
-            # None when there is nothing to add: a signed link keeps its
-            # signature.
             bytes_written = await self._fetch_to_file(
-                method,
-                path,
-                params=merged_params or None,
-                destination=destination,
-                max_bytes=max_bytes,
-                check_url=check_url,
+                method, url, destination=destination, max_bytes=max_bytes
             )
         except (RoboflowAPIError, httpx.TransportError):
             # Tidy up a half-written file so the next retry starts clean.
@@ -416,16 +400,13 @@ class RoboflowClient:
         method: str,
         url: str,
         *,
-        params: dict[str, Any] | None,
         destination: Path,
         max_bytes: int | None,
-        check_url: Callable[[str], Awaitable[object]] | None,
     ) -> int:
         redirects = 0
         while True:
-            if check_url is not None and not self._is_api_host(url):
-                await check_url(url)
-            async with self._client.stream(method, url, params=params) as response:
+            await validate_url(url, allow_insecure=self._settings.allow_insecure)
+            async with self._client.stream(method, url) as response:
                 if not response.is_redirect:
                     if not response.is_success:
                         self._raise_for_status(await _buffer_error(response))
@@ -437,7 +418,6 @@ class RoboflowClient:
                     )
                 redirects += 1
                 url = str(response.url.join(response.headers["location"]))
-                params = None
 
     @staticmethod
     def _raise_for_status(response: httpx.Response) -> None:

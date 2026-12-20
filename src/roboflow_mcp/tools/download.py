@@ -27,7 +27,6 @@ from __future__ import annotations
 
 import re
 import zipfile
-from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -39,7 +38,6 @@ from ..config import RoboflowSettings
 from ..errors import ConfigurationError
 from ..guards import destructive, is_tool_enabled, validate_bounds
 from ..models.version import DownloadResult, ExportFormat
-from ..safety.urlguard import validate_url
 from ._common import dry_run_preview, resolve_workspace
 
 # Allow only letters, digits, underscore, hyphen inside filesystem
@@ -212,16 +210,14 @@ async def download_export_impl(
             )
         download_url = link
 
-    # SSRF-guard the download URL and every redirect hop — even the link
-    # Roboflow returned, because it is signed-but-opaque and we don't want
-    # this code path to be the one place a model-supplied URL can reach
-    # internal IPs.
+    # stream_to_file SSRF-guards the URL and every redirect hop — even the
+    # link Roboflow returned, because it is signed-but-opaque — and never
+    # sends the API key.
     bytes_written = await client.stream_to_file(
         "GET",
         download_url,
         dest=zip_path,
         max_bytes=None,  # large exports are fine; filesystem limits apply
-        check_url=partial(validate_url, allow_insecure=settings.allow_insecure),
     )
 
     extracted = False

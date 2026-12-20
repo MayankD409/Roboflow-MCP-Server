@@ -123,6 +123,36 @@ async def test_download_export_never_sends_api_key_to_download_host(
 
 
 @respx.mock
+async def test_download_export_rejects_relative_download_url(
+    settings_factory: SettingsFactory,
+    tmp_path: Path,
+) -> None:
+    """A relative ``download_url`` would resolve against the API host, past
+    the workspace allowlist; it must be refused, not fetched with the key."""
+    route = respx.get("https://api.roboflow.com/other-ws/secret/1/coco").mock(
+        return_value=httpx.Response(200, content=b"x")
+    )
+    settings = settings_factory(
+        workspace="acme",
+        workspace_allowlist=frozenset({"acme"}),
+        export_cache_dir=tmp_path / "cache",
+    )
+    async with RoboflowClient(settings) as client:
+        with pytest.raises(UrlGuardError, match="scheme"):
+            await download_tools.download_export_impl(
+                "widgets",
+                "2",
+                "yolov8",
+                workspace=None,
+                download_url="/other-ws/secret/1/coco",
+                confirm="yes",
+                client=client,
+                settings=settings,
+            )
+    assert not route.called
+
+
+@respx.mock
 async def test_download_export_follows_export_link_redirect(
     settings_factory: SettingsFactory,
     tmp_path: Path,
