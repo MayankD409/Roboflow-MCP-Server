@@ -61,7 +61,8 @@ covered in [docs/HARDENING.md](docs/HARDENING.md).
 See [docs/TOOLS.md](docs/TOOLS.md) for the full list: workspace and project
 reads, image search and tagging, image and annotation upload, dataset
 versions and export downloads, and annotation-job queues. Every tool takes
-`dry_run=True` to preview its request.
+`dry_run=True` to preview its request; a write tool still needs a mode that
+allows it (the default, `readonly`, allows none).
 
 ## Contributing
 

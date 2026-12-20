@@ -102,8 +102,9 @@ hint. When the circuit opens, callers see `CircuitOpenError`. Neither
 error counts against the retry budget — they fail fast.
 
 4xx responses never count against the breaker; only transport errors and
-5xx responses do. After the cooldown the next request is a probe: if it
-fails, the circuit reopens at once.
+5xx responses do, and any other answer resets the count. After the
+cooldown requests go through again, and the first failure reopens the
+circuit at once.
 
 ## Audit log
 
@@ -177,9 +178,10 @@ directories). Every path is:
    be a regular file.
 3. Checked against the list of allowed roots (after `resolve()` on
    each root).
-4. Opened without following symlinks and read only up to
-   `ROBOFLOW_MCP_MAX_UPLOAD_BYTES`, so a file swapped for a symlink after
-   the check is refused.
+4. Read only up to `ROBOFLOW_MCP_MAX_UPLOAD_BYTES`, and on POSIX opened
+   without following a symlink, so swapping the file for a symlink after
+   the check is refused. (A swapped parent directory, or any swap on
+   Windows, isn't caught: keep upload roots writable only by you.)
 
 If the variable is unset, path uploads are disabled entirely and the
 tool raises `ImageGuardError`. URL and base64 uploads still work.
@@ -200,8 +202,9 @@ SSRF guard before any fetch:
 - Scheme allowlist: `https` only (`http` with `ROBOFLOW_MCP_ALLOW_INSECURE=1`).
 - IP-range blocklist: RFC1918 (10/8, 172.16/12, 192.168/16), loopback,
   link-local (169.254/16, fe80::/10), multicast, IANA-reserved,
-  unspecified, and all the cloud-metadata IPs (169.254.169.254,
-  169.254.170.2, fd00:ec2::254).
+  unspecified, the cloud-metadata IPs (169.254.169.254, 169.254.170.2,
+  fd00:ec2::254), and anything else not globally routable, such as CGNAT
+  (100.64/10, home of Alibaba Cloud's 100.100.100.200).
 - DNS-first: the hostname is resolved *before* the HTTP request so a
   DNS answer containing any blocked address rejects the whole fetch,
   even if it also returns a public IP.

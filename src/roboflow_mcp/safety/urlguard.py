@@ -11,7 +11,7 @@ This module:
    the operator has set ``ROBOFLOW_MCP_ALLOW_INSECURE=1``).
 2. Resolves the hostname via DNS and rejects any reply that contains an IP
    in a blocked range (RFC1918, loopback, link-local, cloud metadata,
-   multicast, reserved).
+   multicast, reserved, or anything else not globally routable).
 3. Streams the response with an explicit byte cap and timeout so a
    cooperative-looking URL can't exhaust memory.
 

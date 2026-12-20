@@ -24,6 +24,8 @@ this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   in after the path check can't pull in a file from outside the upload
   roots.
 - Export downloads run the SSRF guard on every redirect hop.
+- The SSRF guard also refuses addresses that aren't globally routable,
+  such as CGNAT 100.64.0.0/10, home of Alibaba Cloud's metadata service.
 - Refreshed the flagged packages in `uv.lock` to clear pip-audit
   advisories: Pillow 13.0.0, mcp 1.30.0, PyJWT 2.15.1, cryptography
   51.0.1, certifi, urllib3 and dev tools. Pillow 13 needs Python 3.11+,
@@ -41,9 +43,12 @@ this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `roboflow_download_export` follows the redirect Roboflow's export
   link answers with, keeps signed query strings intact, and maps error
   statuses to typed errors instead of crashing with `ResponseNotRead`.
+  It streams into `<zip>.part` and replaces the zip only when complete,
+  so a failed re-download no longer deletes the export already on disk.
 - The circuit breaker no longer counts 4xx responses (400, 409, 422...)
-  as server failures, and a failed probe after the cooldown reopens it
-  at once instead of allowing another `threshold` failures.
+  as server failures; any answer below 500 resets it. A failed request
+  after the cooldown reopens it at once instead of allowing another
+  `threshold` failures.
 - The Docker image starts: its virtualenv is now built on the same
   Python (Debian 12's 3.11) the distroless runtime ships. Images up to
   0.4.0 fail to start. A CI job now builds the image and checks the
@@ -59,6 +64,9 @@ this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   always said; it used to run in `curate`.
 - `roboflow_upload_annotation` takes `labelmap` as an object mapping
   class ids to names (e.g. `{"0": "widget"}`) instead of a string.
+- Workspace, project, version and image ids must be single path
+  segments of letters, digits, `.`, `_` and `-` (not starting with `.`);
+  anything else is refused with a `ValueError` before any request.
 - Example data uses neutral placeholder names (`acme` / `widgets`).
 
 ### Removed
