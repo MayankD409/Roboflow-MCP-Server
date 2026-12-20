@@ -84,6 +84,10 @@ def _is_blocked_ip(
         return True, f"{ip} is IANA-reserved"
     if ip.is_private:
         return True, f"{ip} is a private-network address"
+    if not ip.is_global:
+        # Ranges is_private misses, e.g. CGNAT 100.64.0.0/10, where Alibaba
+        # Cloud's metadata service (100.100.100.200) lives.
+        return True, f"{ip} is not a globally routable address"
     return False, ""
 
 
