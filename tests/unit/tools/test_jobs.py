@@ -17,7 +17,7 @@ from roboflow_mcp.models.jobs import AddReviewedResult, JobsList
 from roboflow_mcp.tools import jobs as jobs_tools
 from tests.conftest import SettingsFactory
 
-_JOBS_URL = "https://api.roboflow.com/contoro/boxes/jobs"
+_JOBS_URL = "https://api.roboflow.com/acme/widgets/jobs"
 _ADD_URL = "https://app.roboflow.com/datasets/addImagesFromJobToDataset"
 _COOKIE = "__session=s3cr3t-session"
 
@@ -69,10 +69,10 @@ async def test_list_jobs_reports_ready_to_add(
             _job("done", status="complete", num_images=3),
         ]
     )
-    settings = settings_factory(workspace="contoro")
+    settings = settings_factory(workspace="acme")
     async with RoboflowClient(settings) as client:
         result = await jobs_tools.list_annotation_jobs_impl(
-            "boxes", workspace=None, client=client, settings=settings
+            "widgets", workspace=None, client=client, settings=settings
         )
     assert isinstance(result, JobsList)
     assert result.total == 4
@@ -88,14 +88,14 @@ async def test_list_jobs_reports_ready_to_add(
 
 
 async def test_list_jobs_dry_run(settings_factory: SettingsFactory) -> None:
-    settings = settings_factory(workspace="contoro")
+    settings = settings_factory(workspace="acme")
     async with RoboflowClient(settings) as client:
         preview = await jobs_tools.list_annotation_jobs_impl(
-            "boxes", workspace=None, dry_run=True, client=client, settings=settings
+            "widgets", workspace=None, dry_run=True, client=client, settings=settings
         )
     assert isinstance(preview, dict)
     assert preview["dry_run"] is True
-    assert preview["path"] == "/contoro/boxes/jobs"
+    assert preview["path"] == "/acme/widgets/jobs"
 
 
 @respx.mock
@@ -108,10 +108,10 @@ async def test_add_reviewed_happy_path(settings_factory: SettingsFactory) -> Non
         ]
     )
     add_route = _echoing_add_route()
-    settings = settings_factory(workspace="contoro", session_cookie=SecretStr(_COOKIE))
+    settings = settings_factory(workspace="acme", session_cookie=SecretStr(_COOKIE))
     async with RoboflowClient(settings) as client:
         result = await jobs_tools.add_reviewed_to_dataset_impl(
-            "boxes",
+            "widgets",
             workspace=None,
             confirm="yes",
             client=client,
@@ -147,10 +147,10 @@ async def test_add_reviewed_dry_run_plans_without_posting(
 ) -> None:
     _mock_jobs([_job("a", num_images=10)])
     add_route = _echoing_add_route()
-    settings = settings_factory(workspace="contoro", session_cookie=SecretStr(_COOKIE))
+    settings = settings_factory(workspace="acme", session_cookie=SecretStr(_COOKIE))
     async with RoboflowClient(settings) as client:
         preview = await jobs_tools.add_reviewed_to_dataset_impl(
-            "boxes",
+            "widgets",
             workspace=None,
             confirm="yes",
             dry_run=True,
@@ -169,11 +169,11 @@ async def test_add_reviewed_requires_session_cookie(
     settings_factory: SettingsFactory,
 ) -> None:
     _mock_jobs([_job("a", num_images=10)])
-    settings = settings_factory(workspace="contoro")
+    settings = settings_factory(workspace="acme")
     async with RoboflowClient(settings) as client:
         with pytest.raises(ConfigurationError, match="ROBOFLOW_SESSION_COOKIE"):
             await jobs_tools.add_reviewed_to_dataset_impl(
-                "boxes",
+                "widgets",
                 workspace=None,
                 confirm="yes",
                 client=client,
@@ -184,22 +184,22 @@ async def test_add_reviewed_requires_session_cookie(
 async def test_add_reviewed_requires_confirm(
     settings_factory: SettingsFactory,
 ) -> None:
-    settings = settings_factory(workspace="contoro")
+    settings = settings_factory(workspace="acme")
     async with RoboflowClient(settings) as client:
         with pytest.raises(ConfigurationError, match="confirm"):
             await jobs_tools.add_reviewed_to_dataset_impl(
-                "boxes", workspace=None, client=client, settings=settings
+                "widgets", workspace=None, client=client, settings=settings
             )
 
 
 async def test_add_reviewed_blocked_in_readonly_mode(
     settings_factory: SettingsFactory,
 ) -> None:
-    settings = settings_factory(workspace="contoro", mode=ServerMode.READONLY)
+    settings = settings_factory(workspace="acme", mode=ServerMode.READONLY)
     async with RoboflowClient(settings) as client:
         with pytest.raises(ConfigurationError, match="readonly"):
             await jobs_tools.add_reviewed_to_dataset_impl(
-                "boxes",
+                "widgets",
                 workspace=None,
                 confirm="yes",
                 client=client,
@@ -215,10 +215,10 @@ async def test_add_reviewed_aborts_on_contract_mismatch(
     add_route = respx.post(_ADD_URL).mock(
         return_value=httpx.Response(200, json={"success": True, "numImagesAdded": 0})
     )
-    settings = settings_factory(workspace="contoro", session_cookie=SecretStr(_COOKIE))
+    settings = settings_factory(workspace="acme", session_cookie=SecretStr(_COOKIE))
     async with RoboflowClient(settings) as client:
         result = await jobs_tools.add_reviewed_to_dataset_impl(
-            "boxes",
+            "widgets",
             workspace=None,
             confirm="yes",
             client=client,
@@ -240,11 +240,11 @@ async def test_add_reviewed_expired_session_gets_refresh_hint(
     respx.post(_ADD_URL).mock(
         return_value=httpx.Response(403, text="Unauthorized (no cookie)")
     )
-    settings = settings_factory(workspace="contoro", session_cookie=SecretStr(_COOKIE))
+    settings = settings_factory(workspace="acme", session_cookie=SecretStr(_COOKIE))
     async with RoboflowClient(settings) as client:
         with pytest.raises(AuthenticationError, match="ROBOFLOW_SESSION_COOKIE"):
             await jobs_tools.add_reviewed_to_dataset_impl(
-                "boxes",
+                "widgets",
                 workspace=None,
                 confirm="yes",
                 client=client,
@@ -257,11 +257,11 @@ async def test_add_reviewed_rejects_ineligible_job_ids(
     settings_factory: SettingsFactory,
 ) -> None:
     _mock_jobs([_job("a", num_images=10), _job("partial", num_images=5, approved=0)])
-    settings = settings_factory(workspace="contoro", session_cookie=SecretStr(_COOKIE))
+    settings = settings_factory(workspace="acme", session_cookie=SecretStr(_COOKIE))
     async with RoboflowClient(settings) as client:
         with pytest.raises(ValueError, match="partial"):
             await jobs_tools.add_reviewed_to_dataset_impl(
-                "boxes",
+                "widgets",
                 workspace=None,
                 job_ids=["a", "partial"],
                 confirm="yes",
@@ -273,11 +273,11 @@ async def test_add_reviewed_rejects_ineligible_job_ids(
 async def test_add_reviewed_rejects_bad_ratios(
     settings_factory: SettingsFactory,
 ) -> None:
-    settings = settings_factory(workspace="contoro", session_cookie=SecretStr(_COOKIE))
+    settings = settings_factory(workspace="acme", session_cookie=SecretStr(_COOKIE))
     async with RoboflowClient(settings) as client:
         with pytest.raises(ValueError, match=r"sum to 1\.0"):
             await jobs_tools.add_reviewed_to_dataset_impl(
-                "boxes",
+                "widgets",
                 workspace=None,
                 train_ratio=0.9,
                 valid_ratio=0.2,

@@ -24,7 +24,7 @@ def _benign_zip() -> bytes:
     with zipfile.ZipFile(buf, "w") as z:
         z.writestr("train/image.jpg", b"\xff\xd8\xff\xe0")
         z.writestr("valid/image.jpg", b"\xff\xd8\xff\xe0")
-        z.writestr("data.yaml", b"nc: 1\nnames: ['box']\n")
+        z.writestr("data.yaml", b"nc: 1\nnames: ['widget']\n")
     return buf.getvalue()
 
 
@@ -68,12 +68,12 @@ async def test_download_export_with_direct_url(
         )
     )
     settings = settings_factory(
-        workspace="contoro",
+        workspace="acme",
         export_cache_dir=tmp_path / "cache",
     )
     async with RoboflowClient(settings) as client:
         result = await download_tools.download_export_impl(
-            "boxes",
+            "widgets",
             "2",
             "yolov8",
             workspace=None,
@@ -100,12 +100,12 @@ async def test_download_export_extracts(
         return_value=httpx.Response(200, content=_benign_zip())
     )
     settings = settings_factory(
-        workspace="contoro",
+        workspace="acme",
         export_cache_dir=tmp_path / "cache",
     )
     async with RoboflowClient(settings) as client:
         result = await download_tools.download_export_impl(
-            "boxes",
+            "widgets",
             "2",
             "yolov8",
             workspace=None,
@@ -133,13 +133,13 @@ async def test_download_export_refuses_zip_slip(
         return_value=httpx.Response(200, content=_zip_slip())
     )
     settings = settings_factory(
-        workspace="contoro",
+        workspace="acme",
         export_cache_dir=tmp_path / "cache",
     )
     async with RoboflowClient(settings) as client:
         with pytest.raises(ConfigurationError, match=r"traversing|zip-slip"):
             await download_tools.download_export_impl(
-                "boxes",
+                "widgets",
                 "2",
                 "yolov8",
                 workspace=None,
@@ -164,13 +164,13 @@ async def test_download_export_refuses_symlink_zip_entry(
         return_value=httpx.Response(200, content=_zip_with_symlink())
     )
     settings = settings_factory(
-        workspace="contoro",
+        workspace="acme",
         export_cache_dir=tmp_path / "cache",
     )
     async with RoboflowClient(settings) as client:
         with pytest.raises(ConfigurationError, match="symlink"):
             await download_tools.download_export_impl(
-                "boxes",
+                "widgets",
                 "2",
                 "yolov8",
                 workspace=None,
@@ -195,13 +195,13 @@ async def test_download_export_ssrf_rejected(
 
     monkeypatch.setattr(urlguard, "_resolve_host", metadata)
     settings = settings_factory(
-        workspace="contoro",
+        workspace="acme",
         export_cache_dir=tmp_path / "cache",
     )
     async with RoboflowClient(settings) as client:
         with pytest.raises(UrlGuardError, match="metadata"):
             await download_tools.download_export_impl(
-                "boxes",
+                "widgets",
                 "2",
                 "yolov8",
                 workspace=None,
@@ -221,13 +221,13 @@ async def test_download_export_dest_dir_outside_cache_rejected(
     evil = tmp_path / "evil"
     evil.mkdir()
     settings = settings_factory(
-        workspace="contoro",
+        workspace="acme",
         export_cache_dir=cache,
     )
     async with RoboflowClient(settings) as client:
         with pytest.raises(ConfigurationError, match="not under"):
             await download_tools.download_export_impl(
-                "boxes",
+                "widgets",
                 "2",
                 "yolov8",
                 workspace=None,
@@ -261,7 +261,7 @@ async def test_download_export_path_traversal_in_slug_sanitised(
         )
         async with RoboflowClient(settings) as client:
             result = await download_tools.download_export_impl(
-                "boxes",
+                "widgets",
                 "2",
                 "yolov8",
                 workspace=None,
@@ -282,14 +282,14 @@ async def test_download_export_disabled_raises(
     settings_factory: SettingsFactory, tmp_path: Path
 ) -> None:
     settings = settings_factory(
-        workspace="contoro",
+        workspace="acme",
         export_cache_dir=tmp_path / "cache",
         enable_downloads=False,
     )
     async with RoboflowClient(settings) as client:
         with pytest.raises(ConfigurationError, match="disabled"):
             await download_tools.download_export_impl(
-                "boxes",
+                "widgets",
                 "2",
                 "yolov8",
                 workspace=None,
@@ -304,13 +304,13 @@ async def test_download_export_requires_confirm(
     settings_factory: SettingsFactory, tmp_path: Path
 ) -> None:
     settings = settings_factory(
-        workspace="contoro",
+        workspace="acme",
         export_cache_dir=tmp_path / "cache",
     )
     async with RoboflowClient(settings) as client:
         with pytest.raises(ConfigurationError, match="confirm"):
             await download_tools.download_export_impl(
-                "boxes",
+                "widgets",
                 "2",
                 "yolov8",
                 workspace=None,
@@ -324,12 +324,12 @@ async def test_download_export_dry_run(
     settings_factory: SettingsFactory, tmp_path: Path
 ) -> None:
     settings = settings_factory(
-        workspace="contoro",
+        workspace="acme",
         export_cache_dir=tmp_path / "cache",
     )
     async with RoboflowClient(settings) as client:
         preview = await download_tools.download_export_impl(
-            "boxes",
+            "widgets",
             "2",
             "yolov8",
             workspace=None,

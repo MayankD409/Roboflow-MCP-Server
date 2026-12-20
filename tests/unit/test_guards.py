@@ -91,16 +91,16 @@ def test_is_tool_enabled_returns_false_when_not_in_allow_list() -> None:
 
 
 def test_empty_workspace_allowlist_permits_anything() -> None:
-    check_workspace_allowed("contoro", frozenset())
+    check_workspace_allowed("acme", frozenset())
 
 
 def test_workspace_allowlist_rejects_unknown() -> None:
     with pytest.raises(ToolDisabledError, match="WORKSPACE_ALLOWLIST"):
-        check_workspace_allowed("other", frozenset({"contoro"}))
+        check_workspace_allowed("other", frozenset({"acme"}))
 
 
 def test_workspace_allowlist_accepts_listed() -> None:
-    check_workspace_allowed("contoro", frozenset({"contoro", "acme"}))
+    check_workspace_allowed("acme", frozenset({"acme", "acme-labs"}))
 
 
 # ---- destructive decorator ----

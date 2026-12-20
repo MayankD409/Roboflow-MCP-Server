@@ -16,13 +16,13 @@ from tests.conftest import SettingsFactory
 async def test_upload_annotation_coco(
     settings_factory: SettingsFactory,
 ) -> None:
-    route = respx.post("https://api.roboflow.com/dataset/boxes/annotate/img_abc").mock(
-        return_value=httpx.Response(200, json={"success": True})
-    )
-    settings = settings_factory(workspace="contoro")
+    route = respx.post(
+        "https://api.roboflow.com/dataset/widgets/annotate/img_abc"
+    ).mock(return_value=httpx.Response(200, json={"success": True}))
+    settings = settings_factory(workspace="acme")
     async with RoboflowClient(settings) as client:
         result = await annotation_tools.upload_annotation_impl(
-            "boxes",
+            "widgets",
             "img_abc",
             {"images": [{"id": 1}], "annotations": []},
             "coco",
@@ -42,13 +42,13 @@ async def test_upload_annotation_coco(
 async def test_upload_annotation_yolo_maps_to_yolov8(
     settings_factory: SettingsFactory,
 ) -> None:
-    route = respx.post("https://api.roboflow.com/dataset/boxes/annotate/img_abc").mock(
-        return_value=httpx.Response(200, json={"success": True})
-    )
-    settings = settings_factory(workspace="contoro")
+    route = respx.post(
+        "https://api.roboflow.com/dataset/widgets/annotate/img_abc"
+    ).mock(return_value=httpx.Response(200, json={"success": True}))
+    settings = settings_factory(workspace="acme")
     async with RoboflowClient(settings) as client:
         await annotation_tools.upload_annotation_impl(
-            "boxes",
+            "widgets",
             "img_abc",
             "0 0.5 0.5 0.2 0.2\n",
             "yolo",
@@ -63,11 +63,11 @@ async def test_upload_annotation_yolo_maps_to_yolov8(
 async def test_upload_annotation_rejects_bad_format(
     settings_factory: SettingsFactory,
 ) -> None:
-    settings = settings_factory(workspace="contoro")
+    settings = settings_factory(workspace="acme")
     async with RoboflowClient(settings) as client:
         with pytest.raises(ValueError, match="Unknown annotation_format"):
             await annotation_tools.upload_annotation_impl(
-                "boxes",
+                "widgets",
                 "img_abc",
                 "x",
                 "bogus",  # type: ignore[arg-type]
@@ -80,12 +80,12 @@ async def test_upload_annotation_rejects_bad_format(
 async def test_upload_annotation_rejects_oversize(
     settings_factory: SettingsFactory,
 ) -> None:
-    settings = settings_factory(workspace="contoro")
+    settings = settings_factory(workspace="acme")
     huge = "x" * (9 * 1024 * 1024)
     async with RoboflowClient(settings) as client:
         with pytest.raises(ValueError, match="exceeds"):
             await annotation_tools.upload_annotation_impl(
-                "boxes",
+                "widgets",
                 "img_abc",
                 huge,
                 "yolo",
@@ -98,10 +98,10 @@ async def test_upload_annotation_rejects_oversize(
 async def test_upload_annotation_dry_run(
     settings_factory: SettingsFactory,
 ) -> None:
-    settings = settings_factory(workspace="contoro")
+    settings = settings_factory(workspace="acme")
     async with RoboflowClient(settings) as client:
         preview = await annotation_tools.upload_annotation_impl(
-            "boxes",
+            "widgets",
             "img_abc",
             "0 0.5 0.5 0.2 0.2",
             "yolo",

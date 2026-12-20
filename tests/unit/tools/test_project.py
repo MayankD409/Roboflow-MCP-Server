@@ -15,32 +15,32 @@ from tests.conftest import SettingsFactory
 async def test_get_project_happy(
     settings_factory: SettingsFactory,
 ) -> None:
-    respx.get("https://api.roboflow.com/contoro/boxes").mock(
+    respx.get("https://api.roboflow.com/acme/widgets").mock(
         return_value=httpx.Response(
             200,
             json={
                 "project": {
-                    "id": "contoro/boxes",
+                    "id": "acme/widgets",
                     "type": "object-detection",
-                    "name": "Boxes",
+                    "name": "Widgets",
                     "images": 500,
-                    "classes": {"box": 500},
+                    "classes": {"widget": 500},
                 }
             },
         )
     )
-    settings = settings_factory(workspace="contoro")
+    settings = settings_factory(workspace="acme")
     async with RoboflowClient(settings) as client:
         detail = await project_tools.get_project_impl(
-            "boxes",
+            "widgets",
             workspace=None,
             client=client,
             settings=settings,
         )
     assert isinstance(detail, ProjectDetail)
-    assert detail.id == "contoro/boxes"
+    assert detail.id == "acme/widgets"
     assert detail.type == "object-detection"
-    assert detail.classes == {"box": 500}
+    assert detail.classes == {"widget": 500}
 
 
 @respx.mock
@@ -49,24 +49,24 @@ async def test_get_project_parses_fractional_timestamps(
 ) -> None:
     # Roboflow returns epoch floats (e.g. 1719951708.882); the model must
     # not reject them (regression: int-first union raised ValidationError).
-    respx.get("https://api.roboflow.com/contoro/boxes").mock(
+    respx.get("https://api.roboflow.com/acme/widgets").mock(
         return_value=httpx.Response(
             200,
             json={
                 "project": {
-                    "id": "contoro/boxes",
+                    "id": "acme/widgets",
                     "type": "object-detection",
-                    "name": "Boxes",
+                    "name": "Widgets",
                     "created": 1719951708.882,
                     "updated": 1783958324.442,
                 }
             },
         )
     )
-    settings = settings_factory(workspace="contoro")
+    settings = settings_factory(workspace="acme")
     async with RoboflowClient(settings) as client:
         detail = await project_tools.get_project_impl(
-            "boxes",
+            "widgets",
             workspace=None,
             client=client,
             settings=settings,
@@ -79,10 +79,10 @@ async def test_get_project_parses_fractional_timestamps(
 async def test_get_project_dry_run(
     settings_factory: SettingsFactory,
 ) -> None:
-    settings = settings_factory(workspace="contoro")
+    settings = settings_factory(workspace="acme")
     async with RoboflowClient(settings) as client:
         preview = await project_tools.get_project_impl(
-            "boxes",
+            "widgets",
             workspace=None,
             dry_run=True,
             client=client,
@@ -90,4 +90,4 @@ async def test_get_project_dry_run(
         )
     assert isinstance(preview, dict)
     assert preview["dry_run"] is True
-    assert preview["path"] == "/contoro/boxes"
+    assert preview["path"] == "/acme/widgets"

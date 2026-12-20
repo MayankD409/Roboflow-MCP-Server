@@ -53,13 +53,13 @@ async def _public_ip_resolver(_hostname: str) -> list[ipaddress._BaseAddress]:
 async def test_upload_image_base64_happy(
     settings_factory: SettingsFactory,
 ) -> None:
-    respx.post("https://api.roboflow.com/dataset/boxes/upload").mock(
+    respx.post("https://api.roboflow.com/dataset/widgets/upload").mock(
         return_value=httpx.Response(200, json={"success": True, "id": "img_xyz"})
     )
-    settings = settings_factory(workspace="contoro")
+    settings = settings_factory(workspace="acme")
     async with RoboflowClient(settings) as client:
         result = await upload_tools.upload_image_impl(
-            "boxes",
+            "widgets",
             {"kind": "base64", "data": _png_b64(), "filename": "x.png"},
             workspace=None,
             client=client,
@@ -81,13 +81,13 @@ async def test_upload_image_url(
             200, content=_png_bytes(), headers={"content-type": "image/png"}
         )
     )
-    respx.post("https://api.roboflow.com/dataset/boxes/upload").mock(
+    respx.post("https://api.roboflow.com/dataset/widgets/upload").mock(
         return_value=httpx.Response(200, json={"success": True, "id": "img_cat"})
     )
-    settings = settings_factory(workspace="contoro")
+    settings = settings_factory(workspace="acme")
     async with RoboflowClient(settings) as client:
         result = await upload_tools.upload_image_impl(
-            "boxes",
+            "widgets",
             {"kind": "url", "url": "https://cdn.example/cat.png"},
             workspace=None,
             client=client,
@@ -104,11 +104,11 @@ async def test_upload_image_rejects_ssrf_url(
         return [ipaddress.ip_address("169.254.169.254")]
 
     monkeypatch.setattr(urlguard, "_resolve_host", fake)
-    settings = settings_factory(workspace="contoro")
+    settings = settings_factory(workspace="acme")
     async with RoboflowClient(settings) as client:
         with pytest.raises(UrlGuardError, match="metadata"):
             await upload_tools.upload_image_impl(
-                "boxes",
+                "widgets",
                 {"kind": "url", "url": "https://attacker.com/x.png"},
                 workspace=None,
                 client=client,
@@ -120,11 +120,11 @@ async def test_upload_image_rejects_http(
     settings_factory: SettingsFactory, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(urlguard, "_resolve_host", _public_ip_resolver)
-    settings = settings_factory(workspace="contoro", allow_insecure=False)
+    settings = settings_factory(workspace="acme", allow_insecure=False)
     async with RoboflowClient(settings) as client:
         with pytest.raises(UrlGuardError, match="scheme"):
             await upload_tools.upload_image_impl(
-                "boxes",
+                "widgets",
                 {"kind": "url", "url": "http://cdn.example/x.png"},
                 workspace=None,
                 client=client,
@@ -135,11 +135,11 @@ async def test_upload_image_rejects_http(
 async def test_upload_image_rejects_corrupt_base64(
     settings_factory: SettingsFactory,
 ) -> None:
-    settings = settings_factory(workspace="contoro")
+    settings = settings_factory(workspace="acme")
     async with RoboflowClient(settings) as client:
         with pytest.raises(ImageGuardError):
             await upload_tools.upload_image_impl(
-                "boxes",
+                "widgets",
                 {
                     "kind": "base64",
                     "data": base64.b64encode(b"not an image at all").decode(),
@@ -156,11 +156,11 @@ async def test_upload_image_path_requires_roots(
 ) -> None:
     img = tmp_path / "x.png"
     img.write_bytes(_png_bytes())
-    settings = settings_factory(workspace="contoro", upload_roots=())
+    settings = settings_factory(workspace="acme", upload_roots=())
     async with RoboflowClient(settings) as client:
         with pytest.raises(ImageGuardError, match="disabled"):
             await upload_tools.upload_image_impl(
-                "boxes",
+                "widgets",
                 {"kind": "path", "path": str(img)},
                 workspace=None,
                 client=client,
@@ -176,13 +176,13 @@ async def test_upload_image_path_happy(
     root.mkdir()
     img = root / "cat.png"
     img.write_bytes(_png_bytes())
-    respx.post("https://api.roboflow.com/dataset/boxes/upload").mock(
+    respx.post("https://api.roboflow.com/dataset/widgets/upload").mock(
         return_value=httpx.Response(200, json={"success": True, "id": "img_cat"})
     )
-    settings = settings_factory(workspace="contoro", upload_roots=(root,))
+    settings = settings_factory(workspace="acme", upload_roots=(root,))
     async with RoboflowClient(settings) as client:
         result = await upload_tools.upload_image_impl(
-            "boxes",
+            "widgets",
             {"kind": "path", "path": str(img)},
             workspace=None,
             client=client,
@@ -200,11 +200,11 @@ async def test_upload_image_path_traversal_rejected(
     root.mkdir()
     outside = tmp_path / "outside.png"
     outside.write_bytes(_png_bytes())
-    settings = settings_factory(workspace="contoro", upload_roots=(root,))
+    settings = settings_factory(workspace="acme", upload_roots=(root,))
     async with RoboflowClient(settings) as client:
         with pytest.raises(PathGuardError, match="not under"):
             await upload_tools.upload_image_impl(
-                "boxes",
+                "widgets",
                 {"kind": "path", "path": str(outside)},
                 workspace=None,
                 client=client,
@@ -215,10 +215,10 @@ async def test_upload_image_path_traversal_rejected(
 async def test_upload_image_dry_run(
     settings_factory: SettingsFactory,
 ) -> None:
-    settings = settings_factory(workspace="contoro")
+    settings = settings_factory(workspace="acme")
     async with RoboflowClient(settings) as client:
         preview = await upload_tools.upload_image_impl(
-            "boxes",
+            "widgets",
             {"kind": "base64", "data": _png_b64(), "filename": "x.png"},
             workspace=None,
             dry_run=True,
@@ -228,7 +228,7 @@ async def test_upload_image_dry_run(
     assert isinstance(preview, dict)
     assert preview["dry_run"] is True
     assert preview["method"] == "POST"
-    assert preview["path"] == "/dataset/boxes/upload"
+    assert preview["path"] == "/dataset/widgets/upload"
     # api_key must be redacted
     assert preview["params"].get("api_key") == "***"
 
@@ -240,7 +240,7 @@ async def test_upload_image_dry_run(
 async def test_upload_images_batch_partial_failure(
     settings_factory: SettingsFactory,
 ) -> None:
-    respx.post("https://api.roboflow.com/dataset/boxes/upload").mock(
+    respx.post("https://api.roboflow.com/dataset/widgets/upload").mock(
         side_effect=[
             httpx.Response(200, json={"success": True, "id": "ok1"}),
             httpx.Response(500, json={"message": "boom"}),
@@ -248,7 +248,7 @@ async def test_upload_images_batch_partial_failure(
         ]
     )
     settings = settings_factory(
-        workspace="contoro",
+        workspace="acme",
         circuit_breaker_threshold=100,
     )
     sources: list[dict[str, Any]] = [
@@ -257,7 +257,7 @@ async def test_upload_images_batch_partial_failure(
     ]
     async with RoboflowClient(settings) as client:
         result = await upload_tools.upload_images_batch_impl(
-            "boxes",
+            "widgets",
             sources,
             workspace=None,
             concurrency=1,  # deterministic ordering
@@ -273,11 +273,11 @@ async def test_upload_images_batch_partial_failure(
 async def test_upload_images_batch_rejects_empty(
     settings_factory: SettingsFactory,
 ) -> None:
-    settings = settings_factory(workspace="contoro")
+    settings = settings_factory(workspace="acme")
     async with RoboflowClient(settings) as client:
         with pytest.raises(ValueError, match="non-empty"):
             await upload_tools.upload_images_batch_impl(
-                "boxes",
+                "widgets",
                 [],
                 workspace=None,
                 client=client,
@@ -288,11 +288,11 @@ async def test_upload_images_batch_rejects_empty(
 async def test_upload_images_batch_rejects_bad_concurrency(
     settings_factory: SettingsFactory,
 ) -> None:
-    settings = settings_factory(workspace="contoro")
+    settings = settings_factory(workspace="acme")
     async with RoboflowClient(settings) as client:
         with pytest.raises(ValueError, match="concurrency"):
             await upload_tools.upload_images_batch_impl(
-                "boxes",
+                "widgets",
                 [{"kind": "base64", "data": _png_b64(), "filename": "x.png"}],
                 workspace=None,
                 concurrency=0,
@@ -308,13 +308,13 @@ async def test_upload_images_batch_rejects_bad_concurrency(
 async def test_delete_image_happy(
     settings_factory: SettingsFactory,
 ) -> None:
-    respx.delete("https://api.roboflow.com/contoro/boxes/images/img_abc").mock(
+    respx.delete("https://api.roboflow.com/acme/widgets/images/img_abc").mock(
         return_value=httpx.Response(200, json={"success": True})
     )
-    settings = settings_factory(workspace="contoro")
+    settings = settings_factory(workspace="acme")
     async with RoboflowClient(settings) as client:
         result = await upload_tools.delete_image_impl(
-            "boxes",
+            "widgets",
             "img_abc",
             workspace=None,
             confirm="yes",
@@ -329,11 +329,11 @@ async def test_delete_image_happy(
 async def test_delete_image_requires_confirm(
     settings_factory: SettingsFactory,
 ) -> None:
-    settings = settings_factory(workspace="contoro")
+    settings = settings_factory(workspace="acme")
     async with RoboflowClient(settings) as client:
         with pytest.raises(ConfigurationError, match="confirm"):
             await upload_tools.delete_image_impl(
-                "boxes",
+                "widgets",
                 "img_abc",
                 workspace=None,
                 client=client,
@@ -346,11 +346,11 @@ async def test_delete_image_refuses_readonly(
 ) -> None:
     from roboflow_mcp.config import ServerMode
 
-    settings = settings_factory(workspace="contoro", mode=ServerMode.READONLY)
+    settings = settings_factory(workspace="acme", mode=ServerMode.READONLY)
     async with RoboflowClient(settings) as client:
         with pytest.raises(ToolDisabledError, match="readonly"):
             await upload_tools.delete_image_impl(
-                "boxes",
+                "widgets",
                 "img_abc",
                 workspace=None,
                 confirm="yes",
@@ -366,7 +366,7 @@ async def test_delete_image_refuses_readonly(
 async def test_get_image_happy(
     settings_factory: SettingsFactory,
 ) -> None:
-    respx.get("https://api.roboflow.com/contoro/boxes/images/img_abc").mock(
+    respx.get("https://api.roboflow.com/acme/widgets/images/img_abc").mock(
         return_value=httpx.Response(
             200,
             json={
@@ -378,10 +378,10 @@ async def test_get_image_happy(
             },
         )
     )
-    settings = settings_factory(workspace="contoro")
+    settings = settings_factory(workspace="acme")
     async with RoboflowClient(settings) as client:
         detail = await upload_tools.get_image_impl(
-            "boxes",
+            "widgets",
             "img_abc",
             workspace=None,
             client=client,
@@ -397,7 +397,7 @@ async def test_get_image_happy(
 async def test_list_image_batches_happy(
     settings_factory: SettingsFactory,
 ) -> None:
-    respx.get("https://api.roboflow.com/contoro/boxes/batches").mock(
+    respx.get("https://api.roboflow.com/acme/widgets/batches").mock(
         return_value=httpx.Response(
             200,
             json={
@@ -408,10 +408,10 @@ async def test_list_image_batches_happy(
             },
         )
     )
-    settings = settings_factory(workspace="contoro")
+    settings = settings_factory(workspace="acme")
     async with RoboflowClient(settings) as client:
         batches = await upload_tools.list_image_batches_impl(
-            "boxes",
+            "widgets",
             workspace=None,
             client=client,
             settings=settings,

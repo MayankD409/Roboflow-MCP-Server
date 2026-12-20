@@ -25,7 +25,7 @@ from tests.conftest import SettingsFactory
 async def test_list_versions_happy(
     settings_factory: SettingsFactory,
 ) -> None:
-    respx.get("https://api.roboflow.com/contoro/boxes").mock(
+    respx.get("https://api.roboflow.com/acme/widgets").mock(
         return_value=httpx.Response(
             200,
             json={
@@ -41,10 +41,10 @@ async def test_list_versions_happy(
             },
         )
     )
-    settings = settings_factory(workspace="contoro")
+    settings = settings_factory(workspace="acme")
     async with RoboflowClient(settings) as client:
         versions = await version_tools.list_versions_impl(
-            "boxes",
+            "widgets",
             workspace=None,
             client=client,
             settings=settings,
@@ -63,7 +63,7 @@ async def test_list_versions_happy(
 async def test_get_version_happy(
     settings_factory: SettingsFactory,
 ) -> None:
-    respx.get("https://api.roboflow.com/contoro/boxes/1").mock(
+    respx.get("https://api.roboflow.com/acme/widgets/1").mock(
         return_value=httpx.Response(
             200,
             json={
@@ -72,16 +72,16 @@ async def test_get_version_happy(
                     "name": "v1",
                     "images": 500,
                     "splits": {"train": 400, "valid": 50, "test": 50},
-                    "classes": {"box": 500},
+                    "classes": {"widget": 500},
                     "trained": True,
                 }
             },
         )
     )
-    settings = settings_factory(workspace="contoro")
+    settings = settings_factory(workspace="acme")
     async with RoboflowClient(settings) as client:
         detail = await version_tools.get_version_impl(
-            "boxes",
+            "widgets",
             "1",
             workspace=None,
             client=client,
@@ -98,11 +98,11 @@ async def test_get_version_happy(
 async def test_create_version_requires_confirm(
     settings_factory: SettingsFactory,
 ) -> None:
-    settings = settings_factory(workspace="contoro")
+    settings = settings_factory(workspace="acme")
     async with RoboflowClient(settings) as client:
         with pytest.raises(ConfigurationError, match="confirm"):
             await version_tools.create_version_impl(
-                "boxes",
+                "widgets",
                 workspace=None,
                 client=client,
                 settings=settings,
@@ -112,11 +112,11 @@ async def test_create_version_requires_confirm(
 async def test_create_version_refuses_readonly(
     settings_factory: SettingsFactory,
 ) -> None:
-    settings = settings_factory(workspace="contoro", mode=ServerMode.READONLY)
+    settings = settings_factory(workspace="acme", mode=ServerMode.READONLY)
     async with RoboflowClient(settings) as client:
         with pytest.raises(ToolDisabledError, match="readonly"):
             await version_tools.create_version_impl(
-                "boxes",
+                "widgets",
                 workspace=None,
                 confirm="yes",
                 client=client,
@@ -128,13 +128,13 @@ async def test_create_version_refuses_readonly(
 async def test_create_version_happy(
     settings_factory: SettingsFactory,
 ) -> None:
-    respx.post("https://api.roboflow.com/contoro/boxes/generate").mock(
+    respx.post("https://api.roboflow.com/acme/widgets/generate").mock(
         return_value=httpx.Response(200, json={"version": "2", "generating": True})
     )
-    settings = settings_factory(workspace="contoro")
+    settings = settings_factory(workspace="acme")
     async with RoboflowClient(settings) as client:
         result = await version_tools.create_version_impl(
-            "boxes",
+            "widgets",
             workspace=None,
             preprocessing={"resize": 640},
             augmentation={"rotate": 15},
@@ -152,13 +152,13 @@ async def test_create_version_happy(
 async def test_status_reports_generating(
     settings_factory: SettingsFactory,
 ) -> None:
-    respx.get("https://api.roboflow.com/contoro/boxes/2").mock(
+    respx.get("https://api.roboflow.com/acme/widgets/2").mock(
         return_value=httpx.Response(200, json={"version": {"generating": True}})
     )
-    settings = settings_factory(workspace="contoro")
+    settings = settings_factory(workspace="acme")
     async with RoboflowClient(settings) as client:
         status = await version_tools.get_version_generation_status_impl(
-            "boxes", "2", workspace=None, client=client, settings=settings
+            "widgets", "2", workspace=None, client=client, settings=settings
         )
     assert isinstance(status, VersionGenerationStatus)
     assert status.status == "generating"
@@ -168,13 +168,13 @@ async def test_status_reports_generating(
 async def test_status_reports_ready(
     settings_factory: SettingsFactory,
 ) -> None:
-    respx.get("https://api.roboflow.com/contoro/boxes/2").mock(
+    respx.get("https://api.roboflow.com/acme/widgets/2").mock(
         return_value=httpx.Response(200, json={"version": {"id": "2", "images": 500}})
     )
-    settings = settings_factory(workspace="contoro")
+    settings = settings_factory(workspace="acme")
     async with RoboflowClient(settings) as client:
         status = await version_tools.get_version_generation_status_impl(
-            "boxes", "2", workspace=None, client=client, settings=settings
+            "widgets", "2", workspace=None, client=client, settings=settings
         )
     assert isinstance(status, VersionGenerationStatus)
     assert status.status == "ready"
@@ -184,13 +184,13 @@ async def test_status_reports_ready(
 async def test_status_handles_404_as_generating(
     settings_factory: SettingsFactory,
 ) -> None:
-    respx.get("https://api.roboflow.com/contoro/boxes/2").mock(
+    respx.get("https://api.roboflow.com/acme/widgets/2").mock(
         return_value=httpx.Response(404, json={"message": "not found"})
     )
-    settings = settings_factory(workspace="contoro")
+    settings = settings_factory(workspace="acme")
     async with RoboflowClient(settings) as client:
         status = await version_tools.get_version_generation_status_impl(
-            "boxes", "2", workspace=None, client=client, settings=settings
+            "widgets", "2", workspace=None, client=client, settings=settings
         )
     assert isinstance(status, VersionGenerationStatus)
     assert status.status == "generating"
@@ -203,16 +203,16 @@ async def test_status_handles_404_as_generating(
 async def test_export_version_happy(
     settings_factory: SettingsFactory,
 ) -> None:
-    respx.get("https://api.roboflow.com/contoro/boxes/2/yolov8").mock(
+    respx.get("https://api.roboflow.com/acme/widgets/2/yolov8").mock(
         return_value=httpx.Response(
             200,
             json={"export": {"link": "https://download.example/abc.zip"}},
         )
     )
-    settings = settings_factory(workspace="contoro")
+    settings = settings_factory(workspace="acme")
     async with RoboflowClient(settings) as client:
         result = await version_tools.export_version_impl(
-            "boxes",
+            "widgets",
             "2",
             "yolov8",
             workspace=None,
@@ -230,11 +230,11 @@ async def test_export_version_happy(
 async def test_delete_version_requires_confirm(
     settings_factory: SettingsFactory,
 ) -> None:
-    settings = settings_factory(workspace="contoro")
+    settings = settings_factory(workspace="acme")
     async with RoboflowClient(settings) as client:
         with pytest.raises(ConfigurationError, match="confirm"):
             await version_tools.delete_version_impl(
-                "boxes",
+                "widgets",
                 "1",
                 workspace=None,
                 client=client,
@@ -246,13 +246,13 @@ async def test_delete_version_requires_confirm(
 async def test_delete_version_happy(
     settings_factory: SettingsFactory,
 ) -> None:
-    respx.delete("https://api.roboflow.com/contoro/boxes/1").mock(
+    respx.delete("https://api.roboflow.com/acme/widgets/1").mock(
         return_value=httpx.Response(200, json={"success": True})
     )
-    settings = settings_factory(workspace="contoro")
+    settings = settings_factory(workspace="acme")
     async with RoboflowClient(settings) as client:
         result = await version_tools.delete_version_impl(
-            "boxes",
+            "widgets",
             "1",
             workspace=None,
             confirm="yes",
