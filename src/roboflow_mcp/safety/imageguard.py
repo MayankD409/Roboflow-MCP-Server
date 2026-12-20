@@ -5,10 +5,10 @@ ingests it into the dataset. That's a small surface for classic
 image-parser exploits (decompression bombs, truncated files that crash
 downstream consumers, polyglot files, files with misreported extensions).
 
-For v0.3 we run Pillow's verify + load inside the server process — not a
-subprocess. A follow-up in v0.4 will wrap this in a subprocess with a
-memory cap to contain any PIL RCE; the API of this module is stable so
-callers won't change.
+We run Pillow's verify + load inside the server process, not a
+subprocess. Wrapping it in a subprocess with a memory cap would contain a
+Pillow bug better; that isn't implemented, and this module's API wouldn't
+change if it were.
 
 What we check today:
 
@@ -21,9 +21,8 @@ What we check today:
 - Pillow's ``MAX_IMAGE_PIXELS`` is set to 1e8 so decompression bombs
   raise ``PIL.Image.DecompressionBombError``.
 
-``python-magic`` is an optional accelerator — if installed, we use it to
-cross-check the declared MIME type. We don't hard-require it because it
-needs libmagic on the host and that's annoying for Windows users.
+The MIME type comes from the format Pillow detects, never from a file
+name or a declared content type.
 """
 
 from __future__ import annotations

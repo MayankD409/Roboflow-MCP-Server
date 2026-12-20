@@ -48,13 +48,20 @@ Environment variables (copy `.env.example` to `.env` for local dev):
 | `ROBOFLOW_API_URL` | no | Override the API base (default `https://api.roboflow.com`) |
 | `ROBOFLOW_APP_URL` | no | Override the app host used by session-cookie tools (default `https://app.roboflow.com`) |
 | `ROBOFLOW_SESSION_COOKIE` | no | Browser-session Cookie header for `roboflow_add_reviewed_to_dataset`; Roboflow has no public API for that action (see [docs/TOOLS.md](docs/TOOLS.md)) |
+| `ROBOFLOW_MCP_MODE` | no | `readonly` (default: reads only), `curate` (writes and deletes), `full` (also version generation) |
+| `ROBOFLOW_MCP_WORKSPACE_ALLOWLIST` | no | CSV of workspaces tools may touch |
+| `ROBOFLOW_MCP_UPLOAD_ROOTS` | no | CSV of directories local-path uploads may read from (unset: path uploads off) |
 | `ROBOFLOW_MCP_LOG_LEVEL` | no | `DEBUG`, `INFO`, `WARNING`, `ERROR` (default `INFO`) |
+
+Quotas, the audit log, tool allow/deny lists and the download cache are
+covered in [docs/HARDENING.md](docs/HARDENING.md).
 
 ## Tools
 
-See [docs/TOOLS.md](docs/TOOLS.md) for the full list. v0.1 focuses on dataset
-management: list workspaces and projects, upload images, add and filter by
-tags, upload annotations.
+See [docs/TOOLS.md](docs/TOOLS.md) for the full list: workspace and project
+reads, image search and tagging, image and annotation upload, dataset
+versions and export downloads, and annotation-job queues. Every tool takes
+`dry_run=True` to preview its request.
 
 ## Contributing
 

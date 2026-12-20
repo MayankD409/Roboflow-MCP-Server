@@ -18,10 +18,9 @@ This module:
 Residual risk: a DNS rebinding attack between our ``getaddrinfo`` call and
 httpx's internal resolution can swing the IP under us. Closing that window
 needs a custom httpx ``AsyncBaseTransport`` that pins the IP after the
-initial lookup and is being deferred to v0.5. The current guard still
-catches the attack class nearly all real SSRF exploits land in, and is
-documented in ``docs/SECURITY_MODEL.md`` as threat T3 (partial mitigation
-today, full in v0.5).
+initial lookup, which isn't implemented. The current guard still catches
+the attack class nearly all real SSRF exploits land in; the gap is
+documented in ``docs/SECURITY_MODEL.md`` under threat T3.
 """
 
 from __future__ import annotations

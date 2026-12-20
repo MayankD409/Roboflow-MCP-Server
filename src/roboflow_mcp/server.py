@@ -25,7 +25,7 @@ from .tools import version as version_tools
 from .tools import workspace as workspace_tools
 
 _INSTRUCTIONS = (
-    "Hardened Roboflow MCP server (v0.3). Covers workspace/project read, "
+    "Hardened Roboflow MCP server. Covers workspace/project read, "
     "image search + tag CRUD, image upload (URL / local path / base64), "
     "annotation upload (COCO / YOLO / Pascal VOC / CreateML / Roboflow "
     "JSON), project + version lifecycle, and streaming dataset export. "

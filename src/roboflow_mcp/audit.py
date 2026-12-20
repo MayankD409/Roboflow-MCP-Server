@@ -9,11 +9,15 @@ stderr when that env var is unset. Schema:
       "mode": "<readonly|curate|full>",
       "workspace": "<slug or null>",
       "args_hash": "<sha256 hex prefix of redacted args>",
-      "outcome": "<ok|error|denied|dry_run>",
-      "http_status": <int or null>,
+      "outcome": "<ok|error|dry_run>",
+      "http_status": null,  # reserved: no tool records it yet
       "duration_ms": <float>,
       "error_class": "<exception class name or null>"
     }
+
+A call refused by a mode gate or the workspace allowlist is logged with
+``"outcome": "error"`` and ``"error_class": "ToolDisabledError"``. Tools
+dropped by the allow/deny lists are never registered, so never logged.
 
 Free-form user content is never written — only the hash of a
 JSON-serialisable args dict. Callers are expected to scrub secrets from

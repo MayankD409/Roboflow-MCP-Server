@@ -12,7 +12,8 @@ required to call it.
   - `full` — full only
 - **Destructive** tools additionally require `confirm="yes"`.
 - Every tool accepts `dry_run=True` to preview the HTTP request without
-  calling the API.
+  calling the API. The mode and confirm checks still apply, and
+  `roboflow_add_reviewed_to_dataset` still reads the job list to plan.
 
 ## Workspace + project
 
@@ -38,7 +39,7 @@ required to call it.
 | `roboflow_upload_image` | curate | `POST /dataset/{project}/upload` (multipart) |
 | `roboflow_upload_images_batch` | curate | fan-out w/ concurrency=1–16 |
 | `roboflow_delete_image` | curate (destructive) | `DELETE /{ws}/{project}/images` with `{"images": [id]}` |
-| `roboflow_upload_annotation` | curate | `POST /dataset/{project}/annotate/{id}` (COCO / YOLO / Pascal VOC / CreateML / Roboflow JSON) |
+| `roboflow_upload_annotation` | curate | `POST /dataset/{project}/annotate/{id}?name=annotation.<ext>` (COCO / YOLO / Pascal VOC / CreateML / other JSON) |
 | `roboflow_get_image` | readonly | `GET /{ws}/{project}/images/{id}` |
 | `roboflow_list_image_batches` | readonly | `GET /{ws}/{project}/batches` |
 
@@ -87,8 +88,8 @@ because added jobs leave the review queue server-side.
 | `roboflow_create_version` | full (destructive-of-quota) | `POST /{ws}/{project}/generate` (async) |
 | `roboflow_get_version_generation_status` | readonly | poll `GET /{ws}/{project}/{version}` |
 | `roboflow_export_version` | readonly | `GET /{ws}/{project}/{version}/{format}` |
-| `roboflow_delete_version` | full (destructive) | `DELETE /{ws}/{project}/{version}` |
-| `roboflow_download_export` | full (destructive-to-fs) | streams the signed zip URL to local disk |
+| `roboflow_delete_version` | curate (destructive) | `DELETE /{ws}/{project}/{version}` |
+| `roboflow_download_export` | curate (destructive-to-fs) | streams the export link (redirects followed, every hop SSRF-checked, no API key) to local disk |
 
 ### Supported export formats
 
