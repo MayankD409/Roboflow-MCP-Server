@@ -98,6 +98,22 @@ async def test_stream_to_file_authenticates_api_paths(tmp_path: Path) -> None:
 
 
 @respx.mock
+async def test_stream_to_file_maps_error_statuses(tmp_path: Path) -> None:
+    respx.get("https://storage.example/export.zip").mock(
+        return_value=httpx.Response(500, json={"message": "storage down"})
+    )
+    async with RoboflowClient(_make_settings()) as client:
+        with pytest.raises(RoboflowAPIError, match="storage down"):
+            await client.stream_to_file(
+                "GET",
+                "https://storage.example/export.zip",
+                dest=tmp_path / "export.zip",
+            )
+
+    assert not (tmp_path / "export.zip").exists()
+
+
+@respx.mock
 async def test_request_refuses_other_hosts() -> None:
     route = respx.get("https://evil.example/steal").mock(
         return_value=httpx.Response(200, json={})

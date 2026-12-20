@@ -17,6 +17,8 @@ from __future__ import annotations
 
 import time
 from collections import deque
+from collections.abc import Awaitable, Callable
+from pathlib import Path
 from types import TracebackType
 from typing import Any
 
@@ -42,6 +44,10 @@ from .errors import (
 
 _DEFAULT_TIMEOUT = 30.0
 _MAX_ATTEMPTS = 3
+_MAX_REDIRECTS = 5
+# Error bodies are only read to build a message; an untrusted download host
+# could otherwise answer with an endless one.
+_ERROR_BODY_LIMIT = 64 * 1024
 
 _SESSION_COOKIE_MISSING_MSG = (
     "This tool needs ROBOFLOW_SESSION_COOKIE: the Cookie header value from "
@@ -353,9 +359,10 @@ class RoboflowClient:
         method: str,
         path: str,
         *,
-        dest: Any,  # pathlib.Path — Any to avoid import cycle with stdlib
+        dest: Path,
         params: dict[str, Any] | None = None,
         max_bytes: int | None = None,
+        check_url: Callable[[str], Awaitable[object]] | None = None,
     ) -> int:
         """Stream a response body into ``dest`` and return the byte count.
 
@@ -365,12 +372,13 @@ class RoboflowClient:
         disabled because half-written files are hard to recover.
 
         Unlike :meth:`request`, ``path`` may be an absolute URL on another
-        host (export links point at Roboflow's storage). The API key is only
-        attached when the URL is on the API host.
+        host (Roboflow's export links redirect to signed storage). The API
+        key is only attached when the URL is on the API host, and never
+        follows a redirect. Redirects are followed by hand, at most
+        ``_MAX_REDIRECTS``, so that ``check_url`` vets every URL off the API
+        host before it is fetched.
         """
-        from pathlib import Path as _Path
-
-        destination = _Path(dest)
+        destination = Path(dest)
         destination.parent.mkdir(parents=True, exist_ok=True)
 
         merged_params = dict(params or {})
@@ -382,27 +390,18 @@ class RoboflowClient:
         await self._bucket.acquire()
         await self._breaker.before_request()
 
-        bytes_written = 0
         try:
             # httpx swaps a URL's whole query string for `params`, so pass
             # None when there is nothing to add: a signed link keeps its
             # signature.
-            async with self._client.stream(
-                method, path, params=merged_params or None
-            ) as response:
-                self._raise_for_status(response)
-                with destination.open("wb") as fh:
-                    async for chunk in response.aiter_bytes():
-                        if (
-                            max_bytes is not None
-                            and bytes_written + len(chunk) > max_bytes
-                        ):
-                            raise RoboflowAPIError(
-                                response.status_code,
-                                f"Stream exceeds {max_bytes} bytes",
-                            )
-                        fh.write(chunk)
-                        bytes_written += len(chunk)
+            bytes_written = await self._fetch_to_file(
+                method,
+                path,
+                params=merged_params or None,
+                destination=destination,
+                max_bytes=max_bytes,
+                check_url=check_url,
+            )
         except (RoboflowAPIError, httpx.TransportError):
             # Tidy up a half-written file so the next retry starts clean.
             destination.unlink(missing_ok=True)
@@ -411,6 +410,34 @@ class RoboflowClient:
         else:
             await self._breaker.record_outcome(success=True)
             return bytes_written
+
+    async def _fetch_to_file(
+        self,
+        method: str,
+        url: str,
+        *,
+        params: dict[str, Any] | None,
+        destination: Path,
+        max_bytes: int | None,
+        check_url: Callable[[str], Awaitable[object]] | None,
+    ) -> int:
+        redirects = 0
+        while True:
+            if check_url is not None and not self._is_api_host(url):
+                await check_url(url)
+            async with self._client.stream(method, url, params=params) as response:
+                if not response.is_redirect:
+                    if not response.is_success:
+                        self._raise_for_status(await _buffer_error(response))
+                    return await _save_body(response, destination, max_bytes)
+                if redirects == _MAX_REDIRECTS:
+                    raise RoboflowAPIError(
+                        response.status_code,
+                        f"Gave up after {_MAX_REDIRECTS} redirects.",
+                    )
+                redirects += 1
+                url = str(response.url.join(response.headers["location"]))
+                params = None
 
     @staticmethod
     def _raise_for_status(response: httpx.Response) -> None:
@@ -429,6 +456,41 @@ class RoboflowClient:
             retry_after = _parse_retry_after(response)
             raise RateLimitError(message, retry_after=retry_after)
         raise RoboflowAPIError(status, message, payload=payload)
+
+
+async def _save_body(
+    response: httpx.Response, destination: Path, max_bytes: int | None
+) -> int:
+    written = 0
+    with destination.open("wb") as fh:
+        async for chunk in response.aiter_bytes():
+            if max_bytes is not None and written + len(chunk) > max_bytes:
+                raise RoboflowAPIError(
+                    response.status_code, f"Stream exceeds {max_bytes} bytes"
+                )
+            fh.write(chunk)
+            written += len(chunk)
+    return written
+
+
+async def _buffer_error(response: httpx.Response) -> httpx.Response:
+    """Read the start of a streamed error body into a plain response.
+
+    A streamed body can't be inspected until it is read; this reads at most
+    ``_ERROR_BODY_LIMIT`` bytes so :meth:`RoboflowClient._raise_for_status`
+    can build its message.
+    """
+    body = bytearray()
+    async for chunk in response.aiter_bytes():
+        body.extend(chunk)
+        if len(body) >= _ERROR_BODY_LIMIT:
+            break
+    return httpx.Response(
+        response.status_code,
+        headers={"content-type": response.headers.get("content-type", "")},
+        content=bytes(body[:_ERROR_BODY_LIMIT]),
+        request=response.request,
+    )
 
 
 def _parse_response(response: httpx.Response) -> Any:

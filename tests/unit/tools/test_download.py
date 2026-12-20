@@ -13,7 +13,7 @@ import respx
 from pydantic import SecretStr
 
 from roboflow_mcp.client import RoboflowClient
-from roboflow_mcp.errors import ConfigurationError, UrlGuardError
+from roboflow_mcp.errors import ConfigurationError, RoboflowAPIError, UrlGuardError
 from roboflow_mcp.models.version import DownloadResult
 from roboflow_mcp.safety import urlguard
 from roboflow_mcp.tools import download as download_tools
@@ -120,6 +120,114 @@ async def test_download_export_never_sends_api_key_to_download_host(
         )
     assert route.called
     assert "secret_key" not in str(route.calls.last.request.url)
+
+
+@respx.mock
+async def test_download_export_follows_export_link_redirect(
+    settings_factory: SettingsFactory,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Roboflow's export link answers with a redirect to signed storage."""
+    monkeypatch.setattr(urlguard, "_resolve_host", _public)
+    zip_data = _benign_zip()
+    respx.get("https://app.roboflow.com/ds/abc").mock(
+        return_value=httpx.Response(
+            302, headers={"location": "https://storage.example/export.zip?sig=1"}
+        )
+    )
+    storage = respx.get("https://storage.example/export.zip").mock(
+        return_value=httpx.Response(200, content=zip_data)
+    )
+    settings = settings_factory(
+        api_key=SecretStr("secret_key"),
+        workspace="acme",
+        export_cache_dir=tmp_path / "cache",
+    )
+    async with RoboflowClient(settings) as client:
+        result = await download_tools.download_export_impl(
+            "widgets",
+            "2",
+            "yolov8",
+            workspace=None,
+            download_url="https://app.roboflow.com/ds/abc?key=k",
+            confirm="yes",
+            client=client,
+            settings=settings,
+        )
+    assert isinstance(result, DownloadResult)
+    assert result.bytes == len(zip_data)
+    sent = storage.calls.last.request.url
+    assert dict(sent.params) == {"sig": "1"}
+    assert "secret_key" not in str(sent)
+
+
+@respx.mock
+async def test_download_export_guards_every_redirect_hop(
+    settings_factory: SettingsFactory,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A redirect to a private address is refused before it is fetched."""
+
+    async def resolve(host: str) -> list[ipaddress.IPv4Address | ipaddress.IPv6Address]:
+        return [
+            ipaddress.ip_address(
+                "10.0.0.8" if host == "internal.example" else "8.8.8.8"
+            )
+        ]
+
+    monkeypatch.setattr(urlguard, "_resolve_host", resolve)
+    respx.get("https://app.roboflow.com/ds/abc").mock(
+        return_value=httpx.Response(
+            302, headers={"location": "https://internal.example/secret"}
+        )
+    )
+    internal = respx.get("https://internal.example/secret").mock(
+        return_value=httpx.Response(200, content=b"x")
+    )
+    settings = settings_factory(workspace="acme", export_cache_dir=tmp_path / "cache")
+    async with RoboflowClient(settings) as client:
+        with pytest.raises(UrlGuardError, match="private"):
+            await download_tools.download_export_impl(
+                "widgets",
+                "2",
+                "yolov8",
+                workspace=None,
+                download_url="https://app.roboflow.com/ds/abc?key=k",
+                confirm="yes",
+                client=client,
+                settings=settings,
+            )
+    assert not internal.called
+
+
+@respx.mock
+async def test_download_export_gives_up_on_redirect_loops(
+    settings_factory: SettingsFactory,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(urlguard, "_resolve_host", _public)
+    loop = respx.get("https://app.roboflow.com/ds/loop").mock(
+        return_value=httpx.Response(
+            302, headers={"location": "https://app.roboflow.com/ds/loop"}
+        )
+    )
+    settings = settings_factory(workspace="acme", export_cache_dir=tmp_path / "cache")
+    async with RoboflowClient(settings) as client:
+        with pytest.raises(RoboflowAPIError, match="redirects"):
+            await download_tools.download_export_impl(
+                "widgets",
+                "2",
+                "yolov8",
+                workspace=None,
+                download_url="https://app.roboflow.com/ds/loop",
+                confirm="yes",
+                client=client,
+                settings=settings,
+            )
+    assert loop.call_count == 6  # first request + 5 redirects
 
 
 @respx.mock

@@ -8,9 +8,10 @@ scatter zips across the user's filesystem.
 Security invariants:
 
 - ``download_url`` (if supplied by the caller) goes through the same
-  SSRF guard used by URL-based image uploads. Roboflow's own export
-  endpoint returns a signed URL on an amazonaws.com host; any private
-  IP in the response means something is wrong.
+  SSRF guard used by URL-based image uploads, and so does every redirect
+  hop. Roboflow's export endpoint returns an ``app.roboflow.com/ds/...``
+  link that redirects to signed storage; any private IP on the way means
+  something is wrong. The API key is never sent to these hosts.
 - ``dest_dir`` (if supplied) must resolve **under**
   ``settings.export_cache_dir``. Arbitrary-write via LLM-controlled
   ``dest_dir`` is explicitly prevented.
@@ -26,6 +27,7 @@ from __future__ import annotations
 
 import re
 import zipfile
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -210,17 +212,16 @@ async def download_export_impl(
             )
         download_url = link
 
-    # SSRF-guard the download URL — even the one Roboflow returned,
-    # because that URL is signed-but-opaque and we don't want this
-    # code path to be the one place an operator-controlled URL can
-    # reach internal IPs.
-    await validate_url(download_url, allow_insecure=settings.allow_insecure)
-
+    # SSRF-guard the download URL and every redirect hop — even the link
+    # Roboflow returned, because it is signed-but-opaque and we don't want
+    # this code path to be the one place a model-supplied URL can reach
+    # internal IPs.
     bytes_written = await client.stream_to_file(
         "GET",
         download_url,
         dest=zip_path,
         max_bytes=None,  # large exports are fine; filesystem limits apply
+        check_url=partial(validate_url, allow_insecure=settings.allow_insecure),
     )
 
     extracted = False
