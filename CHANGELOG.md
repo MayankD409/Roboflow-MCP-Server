@@ -24,6 +24,10 @@ this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   in after the path check can't pull in a file from outside the upload
   roots.
 - Export downloads run the SSRF guard on every redirect hop.
+- Refreshed the flagged packages in `uv.lock` to clear pip-audit
+  advisories: Pillow 13.0.0, mcp 1.30.0, PyJWT 2.15.1, cryptography
+  51.0.1, certifi, urllib3 and dev tools. Pillow 13 needs Python 3.11+,
+  so Python 3.10 installs still resolve Pillow 12.3.0.
 
 ### Fixed
 
