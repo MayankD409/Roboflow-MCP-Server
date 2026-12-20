@@ -197,30 +197,37 @@ async def delete_image_impl(
     client: RoboflowClient,
     settings: RoboflowSettings,
 ) -> DeleteResult | dict[str, Any]:
-    """Delete one image from a project. Destructive: requires confirm='yes'."""
+    """Delete one image from a project. Destructive: requires confirm='yes'.
+
+    Roboflow removes images by ID list (``DELETE /{ws}/{project}/images``
+    with ``{"images": [...]}``) and answers 204 with no body. An image no
+    other project uses is deleted for good.
+    """
     validate_bounds(
         {"project": project, "image_id": image_id, "workspace": workspace},
         max_string=settings.max_string_length,
         max_list=settings.max_list_length,
     )
     slug = resolve_workspace(workspace, settings)
-    path = f"/{slug}/{project}/images/{image_id}"
+    path = f"/{slug}/{project}/images"
+    body = {"images": [image_id]}
 
     if dry_run:
         return dry_run_preview(
             "roboflow_delete_image",
             method="DELETE",
             path=path,
+            body=body,
         )
 
-    response = await client.request("DELETE", path)
+    response = await client.request("DELETE", path, json=body)
     return DeleteResult(
         success=bool((response or {}).get("success", True))
         if isinstance(response, dict)
         else True,
         image_id=image_id,
         project=project,
-        raw=response if isinstance(response, dict) else {"raw": str(response)},
+        raw=response if isinstance(response, dict) else {},
     )
 
 

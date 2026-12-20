@@ -37,7 +37,7 @@ required to call it.
 |---|---|---|
 | `roboflow_upload_image` | curate | `POST /dataset/{project}/upload` (multipart) |
 | `roboflow_upload_images_batch` | curate | fan-out w/ concurrency=1–16 |
-| `roboflow_delete_image` | curate (destructive) | `DELETE /{ws}/{project}/images/{id}` |
+| `roboflow_delete_image` | curate (destructive) | `DELETE /{ws}/{project}/images` with `{"images": [id]}` |
 | `roboflow_upload_annotation` | curate | `POST /dataset/{project}/annotate/{id}` (COCO / YOLO / Pascal VOC / CreateML / Roboflow JSON) |
 | `roboflow_get_image` | readonly | `GET /{ws}/{project}/images/{id}` |
 | `roboflow_list_image_batches` | readonly | `GET /{ws}/{project}/batches` |

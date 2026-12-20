@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import io
 import ipaddress
+import json
 from pathlib import Path
 from typing import Any
 
@@ -308,8 +309,10 @@ async def test_upload_images_batch_rejects_bad_concurrency(
 async def test_delete_image_happy(
     settings_factory: SettingsFactory,
 ) -> None:
-    respx.delete("https://api.roboflow.com/acme/widgets/images/img_abc").mock(
-        return_value=httpx.Response(200, json={"success": True})
+    """Roboflow deletes by ID list in the body: DELETE /{ws}/{project}/images,
+    answered with 204 and no body."""
+    route = respx.delete("https://api.roboflow.com/acme/widgets/images").mock(
+        return_value=httpx.Response(204)
     )
     settings = settings_factory(workspace="acme")
     async with RoboflowClient(settings) as client:
@@ -321,9 +324,11 @@ async def test_delete_image_happy(
             client=client,
             settings=settings,
         )
+    assert json.loads(route.calls.last.request.content) == {"images": ["img_abc"]}
     assert isinstance(result, DeleteResult)
     assert result.success is True
     assert result.image_id == "img_abc"
+    assert result.raw == {}
 
 
 async def test_delete_image_requires_confirm(
