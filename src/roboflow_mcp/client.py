@@ -383,20 +383,28 @@ class RoboflowClient:
         target, goes through the SSRF guard before it is fetched, redirects
         are followed by hand (at most ``_MAX_REDIRECTS``), and the API key is
         never attached.
+
+        The body goes to ``<dest>.part`` and replaces ``dest`` only once it
+        is complete: export zips have fixed names, so a failed re-download
+        must not destroy the copy already on disk.
         """
         destination = Path(dest)
         destination.parent.mkdir(parents=True, exist_ok=True)
+        partial = destination.with_name(destination.name + ".part")
+        partial.unlink(missing_ok=True)  # a leftover from an earlier crash
 
         await self._bucket.acquire()
         await self._breaker.before_request()
 
         try:
-            bytes_written = await self._fetch_to_file(
-                method, url, destination=destination, max_bytes=max_bytes
-            )
+            try:
+                bytes_written = await self._fetch_to_file(
+                    method, url, destination=partial, max_bytes=max_bytes
+                )
+                partial.replace(destination)
+            finally:
+                partial.unlink(missing_ok=True)  # gone already on success
         except (RoboflowAPIError, httpx.TransportError) as exc:
-            # Tidy up a half-written file so the next retry starts clean.
-            destination.unlink(missing_ok=True)
             await self._record_failure(exc)
             raise
         else:
@@ -450,7 +458,9 @@ async def _save_body(
     response: httpx.Response, destination: Path, max_bytes: int | None
 ) -> int:
     written = 0
-    with destination.open("wb") as fh:
+    # "x" (exclusive create) refuses an existing path, so a symlink planted
+    # at this name can't redirect the write.
+    with destination.open("xb") as fh:
         async for chunk in response.aiter_bytes():
             if max_bytes is not None and written + len(chunk) > max_bytes:
                 raise RoboflowAPIError(

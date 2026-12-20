@@ -436,3 +436,64 @@ async def test_successful_probe_closes_circuit() -> None:
             await client.request("GET", "/flaky")
 
     assert route.call_count == 3
+
+
+@respx.mock
+async def test_failed_download_keeps_the_previous_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Export zips have fixed names, so a failed re-download must not destroy
+    the copy already on disk, nor leave a partial file behind."""
+    monkeypatch.setattr(urlguard, "_resolve_host", _public)
+    dest = tmp_path / "export.zip"
+    dest.write_bytes(b"previous good export")
+    respx.get("https://storage.example/export.zip").mock(
+        return_value=httpx.Response(500, json={"message": "storage down"})
+    )
+    async with RoboflowClient(_make_settings()) as client:
+        with pytest.raises(RoboflowAPIError):
+            await client.stream_to_file(
+                "GET", "https://storage.example/export.zip", dest=dest
+            )
+
+    assert dest.read_bytes() == b"previous good export"
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["export.zip"]
+
+
+@respx.mock
+async def test_interrupted_download_leaves_no_partial_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(urlguard, "_resolve_host", _public)
+    respx.get("https://storage.example/export.zip").mock(
+        return_value=httpx.Response(200, content=b"x" * 100)
+    )
+    async with RoboflowClient(_make_settings()) as client:
+        with pytest.raises(RoboflowAPIError, match="exceeds"):
+            await client.stream_to_file(
+                "GET",
+                "https://storage.example/export.zip",
+                dest=tmp_path / "export.zip",
+                max_bytes=10,
+            )
+
+    assert list(tmp_path.iterdir()) == []
+
+
+@respx.mock
+async def test_successful_download_replaces_the_previous_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(urlguard, "_resolve_host", _public)
+    dest = tmp_path / "export.zip"
+    dest.write_bytes(b"old export")
+    respx.get("https://storage.example/export.zip").mock(
+        return_value=httpx.Response(200, content=b"new export")
+    )
+    async with RoboflowClient(_make_settings()) as client:
+        await client.stream_to_file(
+            "GET", "https://storage.example/export.zip", dest=dest
+        )
+
+    assert dest.read_bytes() == b"new export"
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["export.zip"]
