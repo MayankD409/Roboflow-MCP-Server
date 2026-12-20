@@ -283,3 +283,27 @@ async def test_delete_version_happy(
     assert isinstance(result, DeleteResult)
     assert result.success
     assert result.version == "1"
+
+
+async def test_export_formats_are_roboflow_identifiers(
+    settings_factory: SettingsFactory,
+) -> None:
+    """The enum the model picks from must only hold ids Roboflow accepts in
+    GET /{ws}/{project}/{version}/{format} (``voc``, not ``pascal-voc``)."""
+    from roboflow_mcp.server import build_server
+
+    mcp = build_server(settings_factory(workspace="acme"))
+    tools = {tool.name: tool for tool in await mcp.list_tools()}
+    expected = {
+        "coco",
+        "createml",
+        "multiclass",
+        "tfrecord",
+        "voc",
+        "yolov5pytorch",
+        "yolov8",
+        "yolov11",
+    }
+    for name in ("roboflow_export_version", "roboflow_download_export"):
+        schema = tools[name].inputSchema["properties"]["export_format"]
+        assert set(schema["enum"]) == expected, name

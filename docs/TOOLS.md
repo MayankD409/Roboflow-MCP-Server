@@ -92,8 +92,9 @@ because added jobs leave the review queue server-side.
 
 ### Supported export formats
 
-`coco`, `yolov5`, `yolov8`, `yolov11`, `pascal-voc`, `createml`,
-`tfrecord`, `multiclass`.
+Roboflow's own format ids: `coco`, `yolov5pytorch`, `yolov8`, `yolov11`,
+`voc` (Pascal VOC), `createml`, `tfrecord`, `multiclass`. Which ones a
+version can export depends on the project type.
 
 ## Resources
 
