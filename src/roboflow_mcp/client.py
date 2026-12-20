@@ -218,6 +218,20 @@ class RoboflowClient:
         merged.setdefault("api_key", self._settings.api_key.get_secret_value())
         return merged
 
+    async def _record_failure(
+        self, exc: RoboflowAPIError | httpx.TransportError
+    ) -> None:
+        """Count a failed call against the circuit breaker if the server is at fault.
+
+        Only 5xx answers and transport failures count. A 4xx is the caller's
+        mistake (bad arguments from a model, an expired link) and says
+        nothing about the server's health, so it must not lock every caller
+        out. 401/403/404/429 raise their own exception types and never
+        reach here.
+        """
+        if isinstance(exc, httpx.TransportError) or exc.status >= 500:
+            await self._breaker.record_outcome(success=False)
+
     async def close(self) -> None:
         await self._client.aclose()
 
@@ -257,13 +271,8 @@ class RoboflowClient:
                     self._raise_for_status(response)
                     await self._breaker.record_outcome(success=True)
                     return _parse_response(response)
-        except (RoboflowAPIError, httpx.TransportError):
-            # Any 5xx or transport failure that survives retry counts against
-            # the circuit breaker. 4xx responses (auth, not-found, etc.) are
-            # caller errors, not server errors — don't trip the breaker.
-            await self._breaker.record_outcome(success=False)
-            raise
-        except Exception:
+        except (RoboflowAPIError, httpx.TransportError) as exc:
+            await self._record_failure(exc)
             raise
 
         # Unreachable: AsyncRetrying with reraise=True either returns or raises.
@@ -302,11 +311,11 @@ class RoboflowClient:
             )
             self._raise_for_status(response)
         except AuthenticationError as exc:
-            # Caller error (expired cookie), not a server fault — mirror
-            # `request`, which keeps 4xx away from the circuit breaker.
+            # Caller error (expired cookie), not a server fault, so it
+            # stays away from the circuit breaker like every other 4xx.
             raise AuthenticationError(_SESSION_REJECTED_MSG) from exc
-        except (RoboflowAPIError, httpx.TransportError):
-            await self._breaker.record_outcome(success=False)
+        except (RoboflowAPIError, httpx.TransportError) as exc:
+            await self._record_failure(exc)
             raise
         else:
             await self._breaker.record_outcome(success=True)
@@ -347,8 +356,8 @@ class RoboflowClient:
                 params=merged_params,
             )
             self._raise_for_status(response)
-        except (RoboflowAPIError, httpx.TransportError):
-            await self._breaker.record_outcome(success=False)
+        except (RoboflowAPIError, httpx.TransportError) as exc:
+            await self._record_failure(exc)
             raise
         else:
             await self._breaker.record_outcome(success=True)
@@ -386,10 +395,10 @@ class RoboflowClient:
             bytes_written = await self._fetch_to_file(
                 method, url, destination=destination, max_bytes=max_bytes
             )
-        except (RoboflowAPIError, httpx.TransportError):
+        except (RoboflowAPIError, httpx.TransportError) as exc:
             # Tidy up a half-written file so the next retry starts clean.
             destination.unlink(missing_ok=True)
-            await self._breaker.record_outcome(success=False)
+            await self._record_failure(exc)
             raise
         else:
             await self._breaker.record_outcome(success=True)

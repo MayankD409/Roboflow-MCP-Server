@@ -329,3 +329,59 @@ async def test_4xx_errors_do_not_trip_breaker() -> None:
         # CircuitOpenError.
         with pytest.raises(NotFoundError):
             await client.request("GET", "/missing")
+
+
+@respx.mock
+async def test_400s_do_not_trip_breaker() -> None:
+    """Bad arguments from a model are caller errors: they must not lock the
+    whole server out of the API."""
+    route = respx.get("https://api.roboflow.com/bad").mock(
+        return_value=httpx.Response(400, json={"message": "bad request"})
+    )
+    async with RoboflowClient(
+        _make_settings(circuit_breaker_threshold=1, circuit_breaker_cooldown_s=60.0)
+    ) as client:
+        for _ in range(3):
+            with pytest.raises(RoboflowAPIError, match="bad request"):
+                await client.request("GET", "/bad")
+
+    assert route.call_count == 3
+
+
+@respx.mock
+async def test_multipart_4xx_does_not_trip_breaker() -> None:
+    route = respx.post("https://api.roboflow.com/dataset/widgets/upload").mock(
+        return_value=httpx.Response(422, json={"message": "unprocessable"})
+    )
+    async with RoboflowClient(
+        _make_settings(circuit_breaker_threshold=1, circuit_breaker_cooldown_s=60.0)
+    ) as client:
+        for _ in range(2):
+            with pytest.raises(RoboflowAPIError, match="unprocessable"):
+                await client.request_multipart(
+                    "POST", "/dataset/widgets/upload", files={"file": b"x"}
+                )
+
+    assert route.call_count == 2
+
+
+@respx.mock
+async def test_stream_to_file_4xx_does_not_trip_breaker(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(urlguard, "_resolve_host", _public)
+    route = respx.get("https://storage.example/export.zip").mock(
+        return_value=httpx.Response(410, json={"message": "link expired"})
+    )
+    async with RoboflowClient(
+        _make_settings(circuit_breaker_threshold=1, circuit_breaker_cooldown_s=60.0)
+    ) as client:
+        for _ in range(2):
+            with pytest.raises(RoboflowAPIError, match="link expired"):
+                await client.stream_to_file(
+                    "GET",
+                    "https://storage.example/export.zip",
+                    dest=tmp_path / "export.zip",
+                )
+
+    assert route.call_count == 2
