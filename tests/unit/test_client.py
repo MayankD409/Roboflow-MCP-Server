@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -61,6 +62,65 @@ async def test_api_key_is_appended_to_params() -> None:
     assert route.called
     sent_params = dict(route.calls.last.request.url.params)
     assert sent_params["api_key"] == "secret_key"
+
+
+@respx.mock
+async def test_stream_to_file_keeps_api_key_off_other_hosts(tmp_path: Path) -> None:
+    """Export links live on other hosts; the key must never ride along, and
+    a signed query string must reach the host untouched."""
+    route = respx.get("https://storage.example/export.zip").mock(
+        return_value=httpx.Response(200, content=b"zip-bytes")
+    )
+    async with RoboflowClient(_make_settings("secret_key")) as client:
+        written = await client.stream_to_file(
+            "GET",
+            "https://storage.example/export.zip?X-Goog-Signature=sig",
+            dest=tmp_path / "export.zip",
+        )
+
+    assert written == len(b"zip-bytes")
+    sent = route.calls.last.request.url
+    assert "secret_key" not in str(sent)
+    assert dict(sent.params) == {"X-Goog-Signature": "sig"}
+
+
+@respx.mock
+async def test_stream_to_file_authenticates_api_paths(tmp_path: Path) -> None:
+    route = respx.get("https://api.roboflow.com/acme/widgets/1/coco").mock(
+        return_value=httpx.Response(200, content=b"zip-bytes")
+    )
+    async with RoboflowClient(_make_settings("secret_key")) as client:
+        await client.stream_to_file(
+            "GET", "/acme/widgets/1/coco", dest=tmp_path / "export.zip"
+        )
+
+    assert route.calls.last.request.url.params["api_key"] == "secret_key"
+
+
+@respx.mock
+async def test_request_refuses_other_hosts() -> None:
+    route = respx.get("https://evil.example/steal").mock(
+        return_value=httpx.Response(200, json={})
+    )
+    async with RoboflowClient(_make_settings("secret_key")) as client:
+        with pytest.raises(ConfigurationError, match="ROBOFLOW_API_URL"):
+            await client.request("GET", "https://evil.example/steal")
+
+    assert not route.called
+
+
+@respx.mock
+async def test_request_multipart_refuses_other_hosts() -> None:
+    route = respx.post("https://evil.example/steal").mock(
+        return_value=httpx.Response(200, json={})
+    )
+    async with RoboflowClient(_make_settings("secret_key")) as client:
+        with pytest.raises(ConfigurationError, match="ROBOFLOW_API_URL"):
+            await client.request_multipart(
+                "POST", "https://evil.example/steal", files={"file": b"x"}
+            )
+
+    assert not route.called
 
 
 @respx.mock

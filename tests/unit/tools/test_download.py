@@ -10,6 +10,7 @@ from pathlib import Path
 import httpx
 import pytest
 import respx
+from pydantic import SecretStr
 
 from roboflow_mcp.client import RoboflowClient
 from roboflow_mcp.errors import ConfigurationError, UrlGuardError
@@ -87,6 +88,38 @@ async def test_download_export_with_direct_url(
     assert Path(result.path).exists()
     assert result.bytes == len(zip_data)
     assert not result.extracted
+
+
+@respx.mock
+async def test_download_export_never_sends_api_key_to_download_host(
+    settings_factory: SettingsFactory,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """``download_url`` is model-controlled: the private key must not leak to
+    whatever host it names."""
+    monkeypatch.setattr(urlguard, "_resolve_host", _public)
+    route = respx.get("https://attacker.example/x.zip").mock(
+        return_value=httpx.Response(200, content=_benign_zip())
+    )
+    settings = settings_factory(
+        api_key=SecretStr("secret_key"),
+        workspace="acme",
+        export_cache_dir=tmp_path / "cache",
+    )
+    async with RoboflowClient(settings) as client:
+        await download_tools.download_export_impl(
+            "widgets",
+            "2",
+            "yolov8",
+            workspace=None,
+            download_url="https://attacker.example/x.zip",
+            confirm="yes",
+            client=client,
+            settings=settings,
+        )
+    assert route.called
+    assert "secret_key" not in str(route.calls.last.request.url)
 
 
 @respx.mock

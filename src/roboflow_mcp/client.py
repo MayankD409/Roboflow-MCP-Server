@@ -2,7 +2,7 @@
 
 The client does five things and nothing else:
 
-1. Injects ``api_key`` into every request so callers don't have to.
+1. Injects ``api_key`` into requests for the API host, and only that host.
 2. Maps Roboflow status codes onto typed exceptions from :mod:`roboflow_mcp.errors`.
 3. Retries transient failures (429 / network blips) with exponential backoff.
 4. Enforces a client-side quota (token bucket, per-minute and per-hour).
@@ -182,6 +182,36 @@ class RoboflowClient:
                 "development against a trusted proxy."
             )
 
+    def _is_api_host(self, url: str) -> bool:
+        """True when ``url`` resolves to the configured ``ROBOFLOW_API_URL`` host.
+
+        httpx joins relative paths onto ``base_url``, so only an absolute URL
+        can point anywhere else.
+        """
+        target = httpx.URL(url)
+        if not target.is_absolute_url:
+            return True
+        base = self._client.base_url
+        return (target.scheme, target.host, target.port) == (
+            base.scheme,
+            base.host,
+            base.port,
+        )
+
+    def _api_params(self, path: str, params: dict[str, Any] | None) -> dict[str, Any]:
+        """Return ``params`` plus the API key, refusing any host but the API's.
+
+        The key grants access to the whole workspace, so it must never reach
+        a host the operator didn't configure.
+        """
+        if not self._is_api_host(path):
+            raise ConfigurationError(
+                "Refusing to send an API request to a host other than ROBOFLOW_API_URL."
+            )
+        merged = dict(params or {})
+        merged.setdefault("api_key", self._settings.api_key.get_secret_value())
+        return merged
+
     async def close(self) -> None:
         await self._client.aclose()
 
@@ -203,9 +233,7 @@ class RoboflowClient:
         **kwargs: Any,
     ) -> Any:
         """Send a request, auto-authenticated, quota-gated, auto-retried."""
-        params = dict(kwargs.pop("params", None) or {})
-        params.setdefault("api_key", self._settings.api_key.get_secret_value())
-        kwargs["params"] = params
+        kwargs["params"] = self._api_params(path, kwargs.pop("params", None))
 
         await self._bucket.acquire()
         await self._breaker.before_request()
@@ -299,8 +327,7 @@ class RoboflowClient:
         ``bytes``, ``(filename, bytes)``, or ``(filename, bytes,
         content_type)``.
         """
-        merged_params = dict(params or {})
-        merged_params.setdefault("api_key", self._settings.api_key.get_secret_value())
+        merged_params = self._api_params(path, params)
 
         await self._bucket.acquire()
         await self._breaker.before_request()
@@ -334,8 +361,12 @@ class RoboflowClient:
 
         Used by the export-download path to save a potentially large zip
         without buffering the whole thing in memory. Honours the same
-        quota + circuit-breaker + auth plumbing as :meth:`request`, but
-        retry is disabled because half-written files are hard to recover.
+        quota + circuit-breaker plumbing as :meth:`request`, but retry is
+        disabled because half-written files are hard to recover.
+
+        Unlike :meth:`request`, ``path`` may be an absolute URL on another
+        host (export links point at Roboflow's storage). The API key is only
+        attached when the URL is on the API host.
         """
         from pathlib import Path as _Path
 
@@ -343,15 +374,21 @@ class RoboflowClient:
         destination.parent.mkdir(parents=True, exist_ok=True)
 
         merged_params = dict(params or {})
-        merged_params.setdefault("api_key", self._settings.api_key.get_secret_value())
+        if self._is_api_host(path):
+            merged_params.setdefault(
+                "api_key", self._settings.api_key.get_secret_value()
+            )
 
         await self._bucket.acquire()
         await self._breaker.before_request()
 
         bytes_written = 0
         try:
+            # httpx swaps a URL's whole query string for `params`, so pass
+            # None when there is nothing to add: a signed link keeps its
+            # signature.
             async with self._client.stream(
-                method, path, params=merged_params
+                method, path, params=merged_params or None
             ) as response:
                 self._raise_for_status(response)
                 with destination.open("wb") as fh:
