@@ -26,7 +26,7 @@ from ..client import RoboflowClient
 from ..config import RoboflowSettings
 from ..guards import destructive, is_tool_enabled, validate_bounds, writes
 from ..models.image import ImageSearchResult
-from ._common import dry_run_preview, resolve_workspace
+from ._common import api_path, dry_run_preview, resolve_workspace
 
 _DEFAULT_FIELDS: list[str] = ["id", "name", "tags", "split", "created"]
 _MAX_LIMIT = 250
@@ -75,7 +75,7 @@ async def search_images_impl(
     if class_name:
         body["class_name"] = class_name
 
-    path = f"/{slug}/{project}/search"
+    path = api_path(slug, project, "search")
     if dry_run:
         return dry_run_preview(
             "roboflow_search_images",
@@ -112,7 +112,7 @@ async def _tag_op(
     )
     slug = resolve_workspace(workspace, settings)
     body = {"operation": operation, "tags": list(tags)}
-    path = f"/{slug}/{project}/images/{image_id}/tags"
+    path = api_path(slug, project, "images", image_id, "tags")
     if dry_run:
         return dry_run_preview(
             f"roboflow_{operation}_image_tags",

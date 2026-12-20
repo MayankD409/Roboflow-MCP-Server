@@ -16,7 +16,7 @@ from ..client import RoboflowClient
 from ..config import RoboflowSettings
 from ..guards import is_tool_enabled, validate_bounds
 from ..models.version import ProjectDetail
-from ._common import dry_run_preview, resolve_workspace
+from ._common import api_path, dry_run_preview, resolve_workspace
 
 
 async def get_project_impl(
@@ -34,7 +34,7 @@ async def get_project_impl(
         max_list=settings.max_list_length,
     )
     slug = resolve_workspace(workspace, settings)
-    path = f"/{slug}/{project}"
+    path = api_path(slug, project)
 
     if dry_run:
         return dry_run_preview("roboflow_get_project", method="GET", path=path)

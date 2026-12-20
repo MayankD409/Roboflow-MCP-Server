@@ -17,7 +17,7 @@ from ..client import RoboflowClient
 from ..config import RoboflowSettings
 from ..guards import is_tool_enabled, validate_bounds
 from ..models.workspace import Project, Workspace
-from ._common import dry_run_preview, resolve_workspace
+from ._common import api_path, dry_run_preview, resolve_workspace
 
 
 async def get_workspace_impl(
@@ -34,13 +34,14 @@ async def get_workspace_impl(
         max_list=settings.max_list_length,
     )
     slug = resolve_workspace(workspace, settings)
+    path = api_path(slug)
     if dry_run:
         return dry_run_preview(
             "roboflow_get_workspace",
             method="GET",
-            path=f"/{slug}",
+            path=path,
         )
-    data = await client.request("GET", f"/{slug}")
+    data = await client.request("GET", path)
     return Workspace.model_validate(data["workspace"])
 
 

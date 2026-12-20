@@ -35,7 +35,7 @@ from ..models.upload import (
     ImageDetail,
     UploadResult,
 )
-from ._common import dry_run_preview, resolve_workspace
+from ._common import api_path, dry_run_preview, resolve_workspace
 
 
 @writes
@@ -64,7 +64,7 @@ async def upload_image_impl(
         max_list=settings.max_list_length,
     )
     slug = resolve_workspace(workspace, settings)
-    path = f"/dataset/{project}/upload"
+    path = api_path("dataset", project, "upload")
     params: dict[str, Any] = {}
     if split:
         params["split"] = split
@@ -135,13 +135,14 @@ async def upload_images_batch_impl(
         )
     if concurrency < 1 or concurrency > 16:
         raise ValueError("concurrency must be between 1 and 16")
+    path = api_path("dataset", project, "upload")
 
     if dry_run:
         slug = resolve_workspace(workspace, settings)
         return dry_run_preview(
             "roboflow_upload_images_batch",
             method="POST",
-            path=f"/dataset/{project}/upload",
+            path=path,
             body={
                 "workspace": slug,
                 "batch_size": len(sources),
@@ -211,7 +212,7 @@ async def delete_image_impl(
         max_list=settings.max_list_length,
     )
     slug = resolve_workspace(workspace, settings)
-    path = f"/{slug}/{project}/images"
+    path = api_path(slug, project, "images")
     body = {"images": [image_id]}
 
     if dry_run:
@@ -249,7 +250,7 @@ async def get_image_impl(
         max_list=settings.max_list_length,
     )
     slug = resolve_workspace(workspace, settings)
-    path = f"/{slug}/{project}/images/{image_id}"
+    path = api_path(slug, project, "images", image_id)
 
     if dry_run:
         return dry_run_preview("roboflow_get_image", method="GET", path=path)
@@ -274,7 +275,7 @@ async def list_image_batches_impl(
         max_list=settings.max_list_length,
     )
     slug = resolve_workspace(workspace, settings)
-    path = f"/{slug}/{project}/batches"
+    path = api_path(slug, project, "batches")
 
     if dry_run:
         return dry_run_preview("roboflow_list_image_batches", method="GET", path=path)

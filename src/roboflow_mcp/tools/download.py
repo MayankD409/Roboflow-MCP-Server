@@ -38,7 +38,7 @@ from ..config import RoboflowSettings
 from ..errors import ConfigurationError
 from ..guards import destructive, is_tool_enabled, validate_bounds
 from ..models.version import DownloadResult, ExportFormat
-from ._common import dry_run_preview, resolve_workspace
+from ._common import api_path, dry_run_preview, resolve_workspace
 
 # Allow only letters, digits, underscore, hyphen inside filesystem
 # components we compose from user input. Anything else becomes "_".
@@ -166,6 +166,7 @@ async def download_export_impl(
         max_list=settings.max_list_length,
     )
     slug = resolve_workspace(workspace, settings)
+    path = api_path(slug, project, version, export_format)
     cache_root = _resolve_cache_root(dest_dir, settings)
 
     # Compose the zip filename from sanitised pieces so a path-separator
@@ -185,7 +186,7 @@ async def download_export_impl(
         return dry_run_preview(
             "roboflow_download_export",
             method="GET",
-            path=f"/{slug}/{project}/{version}/{export_format}",
+            path=path,
             body={
                 "zip_path": str(zip_path),
                 "extract": extract,
@@ -195,9 +196,7 @@ async def download_export_impl(
 
     # If we don't have a link, ask Roboflow for one.
     if download_url is None:
-        api_response = await client.request(
-            "GET", f"/{slug}/{project}/{version}/{export_format}"
-        )
+        api_response = await client.request("GET", path)
         link = None
         if isinstance(api_response, dict):
             export = api_response.get("export") or {}

@@ -410,28 +410,21 @@ async def test_download_export_dest_dir_outside_cache_rejected(
             )
 
 
-async def test_download_export_path_traversal_in_slug_sanitised(
+async def test_download_export_refuses_a_traversing_slug(
     settings_factory: SettingsFactory,
     tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Even a workspace slug like ``../../etc`` cannot escape the cache
-    root — _sanitize_component strips the traversal characters."""
-    monkeypatch.setattr(urlguard, "_resolve_host", _public)
+    """A workspace slug like ``../../etc`` is refused before anything is
+    written or fetched."""
     cache = tmp_path / "cache"
     settings = settings_factory(
         workspace="../../etc",
-        workspace_allowlist=frozenset(),  # lifted so the crafted slug reaches the sanitiser
+        workspace_allowlist=frozenset(),  # lifted so the crafted slug gets through
         export_cache_dir=cache,
     )
-
-    @respx.mock
-    async def go() -> None:
-        respx.get("https://download.example/abc.zip").mock(
-            return_value=httpx.Response(200, content=_benign_zip())
-        )
-        async with RoboflowClient(settings) as client:
-            result = await download_tools.download_export_impl(
+    async with RoboflowClient(settings) as client:
+        with pytest.raises(ValueError, match="path segment"):
+            await download_tools.download_export_impl(
                 "widgets",
                 "2",
                 "yolov8",
@@ -441,12 +434,13 @@ async def test_download_export_path_traversal_in_slug_sanitised(
                 client=client,
                 settings=settings,
             )
-        assert isinstance(result, DownloadResult)
-        zip_path = Path(result.path)
-        # Must still be inside the cache — sanitiser turned ".." into "_".
-        assert cache.resolve() in zip_path.resolve().parents
+    assert not cache.exists()
 
-    await go()
+
+def test_sanitize_component_strips_traversal() -> None:
+    """Second layer: file names built from ids never carry separators or dots."""
+    assert download_tools._sanitize_component("../../etc", field="slug") == "etc"
+    assert download_tools._sanitize_component("a/b\\c", field="slug") == "a_b_c"
 
 
 async def test_download_export_disabled_raises(

@@ -269,6 +269,28 @@ async def test_add_tags_refuses_readonly_mode(
     assert not route.called
 
 
+@respx.mock
+async def test_add_tags_rejects_an_image_id_that_rewrites_the_path(
+    settings_factory: SettingsFactory,
+) -> None:
+    """``..`` plus ``#`` would turn a tag add into a POST on another endpoint."""
+    generate = respx.post("https://api.roboflow.com/acme/other/generate").mock(
+        return_value=httpx.Response(200, json={})
+    )
+    settings = settings_factory(workspace="acme")
+    async with RoboflowClient(settings) as client:
+        with pytest.raises(ValueError, match="path segment"):
+            await image_tools.add_image_tags_impl(
+                project="widgets",
+                image_id="../../other/generate#",
+                tags=["sku-42"],
+                workspace=None,
+                client=client,
+                settings=settings,
+            )
+    assert not generate.called
+
+
 async def test_remove_tags_requires_confirm(
     settings_factory: SettingsFactory,
 ) -> None:

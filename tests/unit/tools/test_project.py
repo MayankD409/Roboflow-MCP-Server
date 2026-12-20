@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import httpx
+import pytest
 import respx
 
 from roboflow_mcp.client import RoboflowClient
@@ -74,6 +75,32 @@ async def test_get_project_parses_fractional_timestamps(
     assert isinstance(detail, ProjectDetail)
     assert detail.created == 1719951708.882
     assert detail.updated == 1783958324.442
+
+
+@respx.mock
+async def test_get_project_cannot_escape_the_workspace_allowlist(
+    settings_factory: SettingsFactory,
+) -> None:
+    """httpx resolves ``..`` in the path, so ``project="../other-ws/secret"``
+    would reach a workspace the allowlist forbids."""
+    victim = respx.get("https://api.roboflow.com/other-ws/secret").mock(
+        return_value=httpx.Response(
+            200,
+            json={"project": {"id": "x", "type": "object-detection", "name": "x"}},
+        )
+    )
+    settings = settings_factory(
+        workspace="acme", workspace_allowlist=frozenset({"acme"})
+    )
+    async with RoboflowClient(settings) as client:
+        with pytest.raises(ValueError, match="path segment"):
+            await project_tools.get_project_impl(
+                "../other-ws/secret",
+                workspace=None,
+                client=client,
+                settings=settings,
+            )
+    assert not victim.called
 
 
 async def test_get_project_dry_run(

@@ -35,7 +35,7 @@ from ..client import RoboflowClient
 from ..config import RoboflowSettings
 from ..guards import destructive, is_tool_enabled, validate_bounds
 from ..models.jobs import AddReviewedResult, AnnotationJob, JobAddResult, JobsList
-from ._common import dry_run_preview, resolve_workspace
+from ._common import api_path, dry_run_preview, resolve_workspace
 
 logger = logging.getLogger(__name__)
 
@@ -64,7 +64,7 @@ async def list_annotation_jobs_impl(
         max_list=settings.max_list_length,
     )
     slug = resolve_workspace(workspace, settings)
-    path = f"/{slug}/{project}/jobs"
+    path = api_path(slug, project, "jobs")
     if dry_run:
         return dry_run_preview("roboflow_list_annotation_jobs", method="GET", path=path)
     jobs = await _fetch_jobs(path, client)
@@ -115,7 +115,7 @@ async def add_reviewed_to_dataset_impl(
     )
     _validate_ratios(train_ratio, valid_ratio, test_ratio)
     slug = resolve_workspace(workspace, settings)
-    jobs = await _fetch_jobs(f"/{slug}/{project}/jobs", client)
+    jobs = await _fetch_jobs(api_path(slug, project, "jobs"), client)
     eligible = _select_jobs(jobs, job_ids)
     plan = _allocate_splits(eligible, (train_ratio, valid_ratio, test_ratio))
 

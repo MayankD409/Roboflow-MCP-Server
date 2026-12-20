@@ -27,7 +27,7 @@ from ..client import RoboflowClient
 from ..config import RoboflowSettings
 from ..guards import is_tool_enabled, validate_bounds, writes
 from ..models.annotation import AnnotationFormat, AnnotationResult
-from ._common import dry_run_preview, resolve_workspace
+from ._common import api_path, dry_run_preview, resolve_workspace
 
 # Per-annotation-file cap — defensive, not contractual. Roboflow will set
 # its own limits server-side.
@@ -88,7 +88,7 @@ async def upload_annotation_impl(
         )
 
     resolve_workspace(workspace, settings)  # enforces the allowlist
-    path = f"/dataset/{project}/annotate/{image_id}"
+    path = api_path("dataset", project, "annotate", image_id)
     params: dict[str, Any] = {"name": _FILE_NAMES[annotation_format]}
 
     if dry_run:
