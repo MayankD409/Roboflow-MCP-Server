@@ -103,9 +103,9 @@ class _CircuitBreaker:
     """Simple consecutive-failure circuit breaker.
 
     Trips open after ``threshold`` consecutive 5xx responses. Stays open for
-    ``cooldown_s`` seconds, then allows exactly one probe through
-    (half-open). A successful probe closes the circuit; a failing probe
-    reopens it.
+    ``cooldown_s`` seconds, then goes half-open: the next request is let
+    through as a probe. A successful probe closes the circuit; a failing
+    probe reopens it at once.
     """
 
     def __init__(self, threshold: int, cooldown_s: float) -> None:
@@ -125,12 +125,11 @@ class _CircuitBreaker:
                     "Circuit breaker is open after repeated server errors.",
                     retry_after=self._cooldown_s - elapsed,
                 )
-            # Cooldown elapsed: allow this request through as a probe.
-            # We leave `_opened_at` set until `record_outcome` resets it on
-            # success, so an overlapping probe during the cooldown still
-            # counts as a single attempt.
+            # Cooldown elapsed: let this request through as the probe, one
+            # failure short of the threshold, so a failing probe reopens the
+            # circuit straight away and a success resets the count.
             self._opened_at = None
-            self._consecutive_failures = 0
+            self._consecutive_failures = self._threshold - 1
 
     async def record_outcome(self, *, success: bool) -> None:
         async with self._lock:

@@ -6,6 +6,7 @@ import ipaddress
 from pathlib import Path
 from typing import Any
 
+import anyio
 import httpx
 import pytest
 import respx
@@ -385,3 +386,53 @@ async def test_stream_to_file_4xx_does_not_trip_breaker(
                 )
 
     assert route.call_count == 2
+
+
+@respx.mock
+async def test_failed_probe_after_cooldown_reopens_circuit() -> None:
+    """After the cooldown, one failure must re-open the circuit at once,
+    not another `threshold` of them."""
+    route = respx.get("https://api.roboflow.com/boom").mock(
+        return_value=httpx.Response(500, json={"message": "kaboom"})
+    )
+    async with RoboflowClient(
+        _make_settings(circuit_breaker_threshold=3, circuit_breaker_cooldown_s=0.01)
+    ) as client:
+        for _ in range(3):
+            with pytest.raises(RoboflowAPIError):
+                await client.request("GET", "/boom")
+        with pytest.raises(CircuitOpenError):
+            await client.request("GET", "/boom")
+
+        await anyio.sleep(0.05)
+        with pytest.raises(RoboflowAPIError):  # the half-open probe
+            await client.request("GET", "/boom")
+        with pytest.raises(CircuitOpenError):
+            await client.request("GET", "/boom")
+
+    assert route.call_count == 4
+
+
+@respx.mock
+async def test_successful_probe_closes_circuit() -> None:
+    route = respx.get("https://api.roboflow.com/flaky").mock(
+        side_effect=[
+            httpx.Response(500, json={"message": "kaboom"}),
+            httpx.Response(200, json={"ok": True}),
+            httpx.Response(500, json={"message": "kaboom"}),
+            httpx.Response(200, json={"ok": True}),
+        ]
+    )
+    async with RoboflowClient(
+        _make_settings(circuit_breaker_threshold=1, circuit_breaker_cooldown_s=0.01)
+    ) as client:
+        with pytest.raises(RoboflowAPIError):
+            await client.request("GET", "/flaky")
+        await anyio.sleep(0.05)
+        assert await client.request("GET", "/flaky") == {"ok": True}
+        # Closed again: the next failure counts from zero, so with a
+        # threshold of 1 it opens the circuit only after it happens.
+        with pytest.raises(RoboflowAPIError):
+            await client.request("GET", "/flaky")
+
+    assert route.call_count == 3
