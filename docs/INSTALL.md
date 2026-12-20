@@ -31,8 +31,8 @@ Optional hardening flags:
 claude mcp add roboflow \
   --scope user \
   --env ROBOFLOW_API_KEY=your_key_here \
-  --env ROBOFLOW_WORKSPACE=contoro \
-  --env ROBOFLOW_MCP_WORKSPACE_ALLOWLIST=contoro \
+  --env ROBOFLOW_WORKSPACE=acme \
+  --env ROBOFLOW_MCP_WORKSPACE_ALLOWLIST=acme \
   --env ROBOFLOW_MCP_MODE=curate \
   --env ROBOFLOW_MCP_AUDIT_LOG=$HOME/.roboflow-mcp-audit.jsonl \
   -- uvx mcp-server-roboflow
@@ -51,7 +51,7 @@ Edit `~/Library/Application Support/Claude/claude_desktop_config.json`
       "args": ["mcp-server-roboflow"],
       "env": {
         "ROBOFLOW_API_KEY": "your_key_here",
-        "ROBOFLOW_WORKSPACE": "contoro",
+        "ROBOFLOW_WORKSPACE": "acme",
         "ROBOFLOW_MCP_MODE": "readonly"
       }
     }

@@ -20,13 +20,13 @@ tag, stay on `curate` and put `roboflow_remove_image_tags` on the deny list.
 ## Scoping to a single workspace
 
 ```bash
-export ROBOFLOW_WORKSPACE=contoro
-export ROBOFLOW_MCP_WORKSPACE_ALLOWLIST=contoro
+export ROBOFLOW_WORKSPACE=acme
+export ROBOFLOW_MCP_WORKSPACE_ALLOWLIST=acme
 ```
 
 With these two set, any tool call that resolves to a different workspace
 raises `ToolDisabledError` **before** the HTTP request is built. The
-allowlist is CSV: `ROBOFLOW_MCP_WORKSPACE_ALLOWLIST=contoro,acme`.
+allowlist is CSV: `ROBOFLOW_MCP_WORKSPACE_ALLOWLIST=acme,acme-labs`.
 
 ## Cutting the tool surface
 
@@ -73,7 +73,7 @@ contacting the Roboflow API. Useful for:
   "dry_run": true,
   "tool": "roboflow_add_image_tags",
   "method": "POST",
-  "path": "/contoro/boxes/images/img_abc/tags",
+  "path": "/acme/widgets/images/img_abc/tags",
   "params": {"api_key": "***"},
   "body": {"operation": "add", "tags": ["sku-42"]}
 }
@@ -107,7 +107,7 @@ JSON object per tool call into a file. Schema:
   "ts": 1713198000.123,
   "tool": "roboflow_search_images",
   "mode": "curate",
-  "workspace": "contoro",
+  "workspace": "acme",
   "args_hash": "a1b2c3d4e5f60718",
   "outcome": "ok",
   "http_status": 200,
