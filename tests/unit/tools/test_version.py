@@ -98,7 +98,7 @@ async def test_get_version_happy(
 async def test_create_version_requires_confirm(
     settings_factory: SettingsFactory,
 ) -> None:
-    settings = settings_factory(workspace="acme")
+    settings = settings_factory(workspace="acme", mode=ServerMode.FULL)
     async with RoboflowClient(settings) as client:
         with pytest.raises(ConfigurationError, match="confirm"):
             await version_tools.create_version_impl(
@@ -125,13 +125,34 @@ async def test_create_version_refuses_readonly(
 
 
 @respx.mock
+async def test_create_version_requires_full_mode(
+    settings_factory: SettingsFactory,
+) -> None:
+    """Version generation spends quota: curate mode is not enough."""
+    route = respx.post("https://api.roboflow.com/acme/widgets/generate").mock(
+        return_value=httpx.Response(200, json={"version": "2", "generating": True})
+    )
+    settings = settings_factory(workspace="acme", mode=ServerMode.CURATE)
+    async with RoboflowClient(settings) as client:
+        with pytest.raises(ToolDisabledError, match="full"):
+            await version_tools.create_version_impl(
+                "widgets",
+                workspace=None,
+                confirm="yes",
+                client=client,
+                settings=settings,
+            )
+    assert not route.called
+
+
+@respx.mock
 async def test_create_version_happy(
     settings_factory: SettingsFactory,
 ) -> None:
     respx.post("https://api.roboflow.com/acme/widgets/generate").mock(
         return_value=httpx.Response(200, json={"version": "2", "generating": True})
     )
-    settings = settings_factory(workspace="acme")
+    settings = settings_factory(workspace="acme", mode=ServerMode.FULL)
     async with RoboflowClient(settings) as client:
         result = await version_tools.create_version_impl(
             "widgets",

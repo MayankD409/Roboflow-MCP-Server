@@ -15,6 +15,7 @@ import respx
 from PIL import Image
 
 from roboflow_mcp.client import RoboflowClient
+from roboflow_mcp.config import ServerMode
 from roboflow_mcp.errors import (
     ConfigurationError,
     ImageGuardError,
@@ -70,6 +71,47 @@ async def test_upload_image_base64_happy(
     assert result.success is True
     assert result.filename == "x.png"
     assert result.raw["id"] == "img_xyz"
+
+
+@respx.mock
+async def test_upload_image_refuses_readonly_mode(
+    settings_factory: SettingsFactory,
+) -> None:
+    route = respx.post("https://api.roboflow.com/dataset/widgets/upload").mock(
+        return_value=httpx.Response(200, json={"success": True, "id": "img_xyz"})
+    )
+    settings = settings_factory(workspace="acme", mode=ServerMode.READONLY)
+    async with RoboflowClient(settings) as client:
+        with pytest.raises(ToolDisabledError, match="readonly"):
+            await upload_tools.upload_image_impl(
+                "widgets",
+                {"kind": "base64", "data": _png_b64(), "filename": "x.png"},
+                workspace=None,
+                client=client,
+                settings=settings,
+            )
+    assert not route.called
+
+
+@respx.mock
+async def test_upload_images_batch_refuses_readonly_mode(
+    settings_factory: SettingsFactory,
+) -> None:
+    """The batch must fail as a whole, not report one error per image."""
+    route = respx.post("https://api.roboflow.com/dataset/widgets/upload").mock(
+        return_value=httpx.Response(200, json={"success": True, "id": "img_xyz"})
+    )
+    settings = settings_factory(workspace="acme", mode=ServerMode.READONLY)
+    async with RoboflowClient(settings) as client:
+        with pytest.raises(ToolDisabledError, match="readonly"):
+            await upload_tools.upload_images_batch_impl(
+                "widgets",
+                [{"kind": "base64", "data": _png_b64(), "filename": "x.png"}],
+                workspace=None,
+                client=client,
+                settings=settings,
+            )
+    assert not route.called
 
 
 @respx.mock

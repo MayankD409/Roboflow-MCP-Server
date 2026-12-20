@@ -27,7 +27,7 @@ from ..audit import AuditLogger
 from ..client import RoboflowClient
 from ..config import RoboflowSettings
 from ..errors import NotFoundError
-from ..guards import destructive, is_tool_enabled, validate_bounds
+from ..guards import destructive, is_tool_enabled, quota_heavy, validate_bounds
 from ..models.upload import DeleteResult
 from ..models.version import (
     ExportFormat,
@@ -107,7 +107,7 @@ async def get_version_impl(
     )
 
 
-@destructive
+@quota_heavy
 async def create_version_impl(
     project: str,
     *,
@@ -348,8 +348,8 @@ def register(
         ) -> dict[str, Any]:
             """Kick off an async version generation (quota-heavy).
 
-            Destructive-of-quota: requires confirm='yes' and
-            ROBOFLOW_MCP_MODE=curate or full. After this returns,
+            Spends quota: requires confirm='yes' and
+            ROBOFLOW_MCP_MODE=full. After this returns,
             poll ``roboflow_get_version_generation_status`` until the
             new version reports ``status="ready"``.
             """

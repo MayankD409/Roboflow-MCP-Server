@@ -1,11 +1,13 @@
 """Capability model for tools.
 
-Three primitives live here:
+Three kinds of primitive live here:
 
 1. :func:`check_tool_allowed` — enforces the allow/deny lists.
 2. :func:`check_workspace_allowed` — enforces the per-workspace scope lock.
-3. :func:`destructive` — a decorator that refuses to run in readonly mode
-   and requires ``confirm="yes"`` when called.
+3. Mode gates, one decorator per kind of tool that changes something:
+   :func:`writes` (refused in readonly mode), :func:`destructive`
+   (also needs ``confirm="yes"``) and :func:`quota_heavy` (needs ``full``
+   mode and ``confirm="yes"``).
 
 The goal is defense in depth: even if an LLM is tricked into calling a
 destructive tool, it still needs (a) the operator to have enabled the
@@ -17,11 +19,12 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
 from functools import wraps
-from typing import Any, TypeVar
+from typing import Any, ParamSpec, TypeVar
 
 from .config import RoboflowSettings, ServerMode
 from .errors import ConfigurationError, ToolDisabledError
 
+P = ParamSpec("P")
 T = TypeVar("T")
 
 # Deliberately a plaintext user-facing confirmation string, not a secret.
@@ -81,9 +84,55 @@ def is_tool_enabled(tool_name: str, settings: RoboflowSettings) -> bool:
     return True
 
 
+def _check_mode(
+    func_name: str,
+    kind: str,
+    settings: object,
+    minimum: ServerMode,
+) -> None:
+    if not isinstance(settings, RoboflowSettings):
+        raise ConfigurationError(
+            f"{func_name}: {kind} tool called without settings; "
+            "this is a bug — tool registrations must forward settings."
+        )
+    if not settings.mode.at_least(minimum):
+        enabling = " or ".join(m.value for m in ServerMode if m.at_least(minimum))
+        raise ToolDisabledError(
+            f"{func_name}: {kind} operations are blocked in "
+            f"mode={settings.mode.value!r}. Set ROBOFLOW_MCP_MODE={enabling} "
+            "to enable."
+        )
+
+
+def _check_confirm(func_name: str, kind: str, confirm: object) -> None:
+    if confirm != CONFIRM_TOKEN:
+        raise ConfigurationError(
+            f"{func_name}: {kind} operations require "
+            f"confirm='{CONFIRM_TOKEN}' (got {confirm!r})."
+        )
+
+
+def writes(
+    func: Callable[P, Awaitable[T]],
+) -> Callable[P, Awaitable[T]]:
+    """Mark a tool implementation that adds to Roboflow data.
+
+    Refuses to run in ``readonly`` mode. No confirm token: tag adds, uploads
+    and annotations don't destroy anything that was there before.
+    Settings are expected as a keyword argument, like every ``*_impl``.
+    """
+
+    @wraps(func)
+    async def wrapper(*args: P.args, **kwargs: P.kwargs) -> T:
+        _check_mode(func.__name__, "write", kwargs.get("settings"), ServerMode.CURATE)
+        return await func(*args, **kwargs)
+
+    return wrapper
+
+
 def destructive(
-    func: Callable[..., Awaitable[T]],
-) -> Callable[..., Awaitable[T]]:
+    func: Callable[P, Awaitable[T]],
+) -> Callable[P, Awaitable[T]]:
     """Mark a tool implementation as destructive.
 
     The wrapped coroutine will:
@@ -95,28 +144,34 @@ def destructive(
     """
 
     @wraps(func)
-    async def wrapper(*args: Any, **kwargs: Any) -> T:
-        settings: RoboflowSettings | None = kwargs.get("settings")
-        if settings is None:
-            raise ConfigurationError(
-                f"{func.__name__}: destructive tool called without settings; "
-                "this is a bug — tool registrations must forward settings."
-            )
-        if not ServerMode.allows_destructive(settings.mode):
-            raise ToolDisabledError(
-                f"{func.__name__}: destructive operations are blocked in "
-                f"mode={settings.mode.value!r}. Set ROBOFLOW_MCP_MODE=curate "
-                f"or full to enable."
-            )
-        confirm = kwargs.get("confirm")
-        if confirm != CONFIRM_TOKEN:
-            raise ConfigurationError(
-                f"{func.__name__}: destructive operations require "
-                f"confirm='{CONFIRM_TOKEN}' (got {confirm!r})."
-            )
+    async def wrapper(*args: P.args, **kwargs: P.kwargs) -> T:
+        _check_mode(
+            func.__name__, "destructive", kwargs.get("settings"), ServerMode.CURATE
+        )
+        _check_confirm(func.__name__, "destructive", kwargs.get("confirm"))
         return await func(*args, **kwargs)
 
     wrapper._roboflow_mcp_destructive = True  # type: ignore[attr-defined]
+    return wrapper
+
+
+def quota_heavy(
+    func: Callable[P, Awaitable[T]],
+) -> Callable[P, Awaitable[T]]:
+    """Mark a tool implementation that spends Roboflow quota.
+
+    Needs ``full`` mode and ``confirm="yes"``, as keyword arguments like
+    :func:`destructive`.
+    """
+
+    @wraps(func)
+    async def wrapper(*args: P.args, **kwargs: P.kwargs) -> T:
+        _check_mode(
+            func.__name__, "quota-heavy", kwargs.get("settings"), ServerMode.FULL
+        )
+        _check_confirm(func.__name__, "quota-heavy", kwargs.get("confirm"))
+        return await func(*args, **kwargs)
+
     return wrapper
 
 

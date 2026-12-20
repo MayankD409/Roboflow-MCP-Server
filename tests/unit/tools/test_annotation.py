@@ -9,6 +9,8 @@ import pytest
 import respx
 
 from roboflow_mcp.client import RoboflowClient
+from roboflow_mcp.config import ServerMode
+from roboflow_mcp.errors import ToolDisabledError
 from roboflow_mcp.models.annotation import AnnotationFormat, AnnotationResult
 from roboflow_mcp.tools import annotation as annotation_tools
 from tests.conftest import SettingsFactory
@@ -102,6 +104,28 @@ async def test_upload_annotation_sends_labelmap_in_the_body(
         "annotationFile": "0 0.5 0.5 0.2 0.2\n",
         "labelmap": {"0": "widget"},
     }
+
+
+@respx.mock
+async def test_upload_annotation_refuses_readonly_mode(
+    settings_factory: SettingsFactory,
+) -> None:
+    route = respx.post(_ANNOTATE_URL).mock(
+        return_value=httpx.Response(200, json={"success": True})
+    )
+    settings = settings_factory(workspace="acme", mode=ServerMode.READONLY)
+    async with RoboflowClient(settings) as client:
+        with pytest.raises(ToolDisabledError, match="readonly"):
+            await annotation_tools.upload_annotation_impl(
+                "widgets",
+                "img_abc",
+                "0 0.5 0.5 0.2 0.2\n",
+                "yolo",
+                workspace=None,
+                client=client,
+                settings=settings,
+            )
+    assert not route.called
 
 
 async def test_upload_annotation_rejects_bad_format(

@@ -26,7 +26,7 @@ from mcp.server.fastmcp import FastMCP
 from ..audit import AuditLogger
 from ..client import RoboflowClient
 from ..config import RoboflowSettings
-from ..guards import destructive, is_tool_enabled, validate_bounds
+from ..guards import destructive, is_tool_enabled, validate_bounds, writes
 from ..models.io import ImageSource, resolve_source
 from ..models.upload import (
     BatchSummary,
@@ -38,6 +38,7 @@ from ..models.upload import (
 from ._common import dry_run_preview, resolve_workspace
 
 
+@writes
 async def upload_image_impl(
     project: str,
     source: ImageSource | dict[str, Any],
@@ -111,6 +112,7 @@ async def upload_image_impl(
     )
 
 
+@writes
 async def upload_images_batch_impl(
     project: str,
     sources: Sequence[ImageSource | dict[str, Any]],
@@ -325,6 +327,7 @@ def register(
 
             Every mode runs through URL / path / image safety guards
             before the upload. ``split`` is "train" / "valid" / "test".
+            Needs ROBOFLOW_MCP_MODE=curate or full.
             """
             args = {
                 "project": project,
@@ -368,7 +371,8 @@ def register(
 
             ``sources`` is a list of :class:`ImageSource` dicts. Failed
             uploads don't abort the batch; the response reports
-            per-image outcomes in ``results`` and ``errors``.
+            per-image outcomes in ``results`` and ``errors``. Needs
+            ROBOFLOW_MCP_MODE=curate or full.
             """
             args = {
                 "project": project,

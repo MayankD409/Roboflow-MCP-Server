@@ -25,7 +25,7 @@ from mcp.server.fastmcp import FastMCP
 from ..audit import AuditLogger
 from ..client import RoboflowClient
 from ..config import RoboflowSettings
-from ..guards import is_tool_enabled, validate_bounds
+from ..guards import is_tool_enabled, validate_bounds, writes
 from ..models.annotation import AnnotationFormat, AnnotationResult
 from ._common import dry_run_preview, resolve_workspace
 
@@ -45,6 +45,7 @@ _FILE_NAMES: dict[AnnotationFormat, str] = {
 }
 
 
+@writes
 async def upload_annotation_impl(
     project: str,
     image_id: str,
@@ -153,7 +154,7 @@ def register(
             Pass ``annotation`` as a string (raw file contents) or a dict
             (Python object; we serialize to JSON). ``labelmap`` maps class
             ids to names for formats that store ids, e.g. YOLO:
-            ``{"0": "widget"}``.
+            ``{"0": "widget"}``. Needs ROBOFLOW_MCP_MODE=curate or full.
             """
             args = {
                 "project": project,

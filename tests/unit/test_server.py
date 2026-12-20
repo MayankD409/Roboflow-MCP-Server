@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 import pytest
 from mcp.server.fastmcp import FastMCP
+from mcp.server.fastmcp.exceptions import ToolError
 from pydantic import SecretStr
 
 from roboflow_mcp.config import RoboflowSettings, ServerMode
@@ -103,6 +104,16 @@ async def test_deny_list_filters_registration() -> None:
     assert "roboflow_remove_image_tags" not in names
     assert "roboflow_set_image_tags" not in names
     assert "roboflow_add_image_tags" in names
+
+
+async def test_readonly_server_refuses_writes() -> None:
+    """The default mode must stop a write before any HTTP request."""
+    mcp = build_server(_make_settings(mode=ServerMode.READONLY, workspace="acme"))
+    with pytest.raises(ToolError, match="readonly"):
+        await mcp.call_tool(
+            "roboflow_add_image_tags",
+            {"project": "widgets", "image_id": "img_abc", "tags": ["sku-42"]},
+        )
 
 
 def test_main_invokes_run_over_stdio(monkeypatch: pytest.MonkeyPatch) -> None:

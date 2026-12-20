@@ -10,7 +10,8 @@ import pytest
 import respx
 
 from roboflow_mcp.client import RoboflowClient
-from roboflow_mcp.errors import ConfigurationError
+from roboflow_mcp.config import ServerMode
+from roboflow_mcp.errors import ConfigurationError, ToolDisabledError
 from roboflow_mcp.models.image import ImageSearchResult, ImageSummary
 from roboflow_mcp.tools import image as image_tools
 from tests.conftest import SettingsFactory
@@ -244,6 +245,28 @@ async def test_set_tags_posts_set_operation(
 
     body = _body(route.calls.last.request)
     assert body == {"operation": "set", "tags": ["sku-42", "2026-04"]}
+
+
+@respx.mock
+async def test_add_tags_refuses_readonly_mode(
+    settings_factory: SettingsFactory,
+) -> None:
+    """Adding a tag writes to the dataset, so readonly mode must block it."""
+    route = respx.post(
+        "https://api.roboflow.com/acme/widgets/images/img_abc/tags"
+    ).mock(return_value=httpx.Response(200, json={"success": True}))
+    settings = settings_factory(workspace="acme", mode=ServerMode.READONLY)
+    async with RoboflowClient(settings) as client:
+        with pytest.raises(ToolDisabledError, match="readonly"):
+            await image_tools.add_image_tags_impl(
+                project="widgets",
+                image_id="img_abc",
+                tags=["sku-42"],
+                workspace=None,
+                client=client,
+                settings=settings,
+            )
+    assert not route.called
 
 
 async def test_remove_tags_requires_confirm(
