@@ -39,6 +39,7 @@ from .errors import (
     QuotaExceededError,
     RateLimitError,
     RoboflowAPIError,
+    RoboflowMCPError,
 )
 from .safety.urlguard import validate_url
 
@@ -102,10 +103,11 @@ class _TokenBucket:
 class _CircuitBreaker:
     """Simple consecutive-failure circuit breaker.
 
-    Trips open after ``threshold`` consecutive 5xx responses. Stays open for
-    ``cooldown_s`` seconds, then goes half-open: the next request is let
-    through as a probe. A successful probe closes the circuit; a failing
-    probe reopens it at once.
+    Trips open after ``threshold`` consecutive 5xx or transport failures;
+    any other answer resets the count. Stays open for ``cooldown_s``
+    seconds, then goes half-open: requests are let through again, one
+    failure short of the threshold, so the first failure reopens the
+    circuit at once and the first healthy answer closes it.
     """
 
     def __init__(self, threshold: int, cooldown_s: float) -> None:
@@ -217,19 +219,23 @@ class RoboflowClient:
         merged.setdefault("api_key", self._settings.api_key.get_secret_value())
         return merged
 
-    async def _record_failure(
-        self, exc: RoboflowAPIError | httpx.TransportError
-    ) -> None:
-        """Count a failed call against the circuit breaker if the server is at fault.
+    async def _record_error(self, exc: RoboflowMCPError | httpx.TransportError) -> None:
+        """Tell the circuit breaker how a call that raised went.
 
-        Only 5xx answers and transport failures count. A 4xx is the caller's
-        mistake (bad arguments from a model, an expired link) and says
-        nothing about the server's health, so it must not lock every caller
-        out. 401/403/404/429 raise their own exception types and never
-        reach here.
+        5xx answers and transport failures count against the breaker. Any
+        other answer, such as a 4xx from bad model arguments or an expired
+        link, shows the server is up, so it counts as healthy: it must not
+        lock every caller out, and it closes a half-open circuit. Errors
+        raised before anything was sent (an SSRF refusal) aren't recorded.
         """
-        if isinstance(exc, httpx.TransportError) or exc.status >= 500:
+        if isinstance(exc, httpx.TransportError) or (
+            isinstance(exc, RoboflowAPIError) and exc.status >= 500
+        ):
             await self._breaker.record_outcome(success=False)
+        elif isinstance(
+            exc, (RoboflowAPIError, AuthenticationError, NotFoundError, RateLimitError)
+        ):
+            await self._breaker.record_outcome(success=True)
 
     async def close(self) -> None:
         await self._client.aclose()
@@ -270,8 +276,8 @@ class RoboflowClient:
                     self._raise_for_status(response)
                     await self._breaker.record_outcome(success=True)
                     return _parse_response(response)
-        except (RoboflowAPIError, httpx.TransportError) as exc:
-            await self._record_failure(exc)
+        except (RoboflowMCPError, httpx.TransportError) as exc:
+            await self._record_error(exc)
             raise
 
         # Unreachable: AsyncRetrying with reraise=True either returns or raises.
@@ -309,12 +315,11 @@ class RoboflowClient:
                 method, url, json=json, headers=headers
             )
             self._raise_for_status(response)
-        except AuthenticationError as exc:
-            # Caller error (expired cookie), not a server fault, so it
-            # stays away from the circuit breaker like every other 4xx.
-            raise AuthenticationError(_SESSION_REJECTED_MSG) from exc
-        except (RoboflowAPIError, httpx.TransportError) as exc:
-            await self._record_failure(exc)
+        except (RoboflowMCPError, httpx.TransportError) as exc:
+            await self._record_error(exc)
+            if isinstance(exc, AuthenticationError):
+                # Session cookies expire: say how to refresh it.
+                raise AuthenticationError(_SESSION_REJECTED_MSG) from exc
             raise
         else:
             await self._breaker.record_outcome(success=True)
@@ -355,8 +360,8 @@ class RoboflowClient:
                 params=merged_params,
             )
             self._raise_for_status(response)
-        except (RoboflowAPIError, httpx.TransportError) as exc:
-            await self._record_failure(exc)
+        except (RoboflowMCPError, httpx.TransportError) as exc:
+            await self._record_error(exc)
             raise
         else:
             await self._breaker.record_outcome(success=True)
@@ -404,8 +409,8 @@ class RoboflowClient:
                 partial.replace(destination)
             finally:
                 partial.unlink(missing_ok=True)  # gone already on success
-        except (RoboflowAPIError, httpx.TransportError) as exc:
-            await self._record_failure(exc)
+        except (RoboflowMCPError, httpx.TransportError) as exc:
+            await self._record_error(exc)
             raise
         else:
             await self._breaker.record_outcome(success=True)

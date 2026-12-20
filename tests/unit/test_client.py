@@ -415,27 +415,64 @@ async def test_failed_probe_after_cooldown_reopens_circuit() -> None:
 
 @respx.mock
 async def test_successful_probe_closes_circuit() -> None:
+    """After a good probe the count starts from zero: it takes a full
+    `threshold` of new failures to open the circuit again."""
+    kaboom = httpx.Response(500, json={"message": "kaboom"})
     route = respx.get("https://api.roboflow.com/flaky").mock(
+        side_effect=[kaboom] * 3
+        + [httpx.Response(200, json={"ok": True})]
+        + [kaboom] * 3
+    )
+    async with RoboflowClient(
+        _make_settings(circuit_breaker_threshold=3, circuit_breaker_cooldown_s=0.01)
+    ) as client:
+        for _ in range(3):
+            with pytest.raises(RoboflowAPIError):
+                await client.request("GET", "/flaky")
+        with pytest.raises(CircuitOpenError):
+            await client.request("GET", "/flaky")
+
+        await anyio.sleep(0.05)
+        assert await client.request("GET", "/flaky") == {"ok": True}
+        for _ in range(3):  # two don't open it; the third does
+            with pytest.raises(RoboflowAPIError):
+                await client.request("GET", "/flaky")
+        with pytest.raises(CircuitOpenError):
+            await client.request("GET", "/flaky")
+
+    assert route.call_count == 7
+
+
+@respx.mock
+async def test_4xx_probe_closes_circuit() -> None:
+    """A 4xx answer proves the server is up: it closes a half-open circuit
+    instead of leaving it one failure from open."""
+    route = respx.get("https://api.roboflow.com/thing").mock(
         side_effect=[
             httpx.Response(500, json={"message": "kaboom"}),
-            httpx.Response(200, json={"ok": True}),
+            httpx.Response(500, json={"message": "kaboom"}),
+            httpx.Response(404, json={"message": "gone"}),
             httpx.Response(500, json={"message": "kaboom"}),
             httpx.Response(200, json={"ok": True}),
         ]
     )
     async with RoboflowClient(
-        _make_settings(circuit_breaker_threshold=1, circuit_breaker_cooldown_s=0.01)
+        _make_settings(circuit_breaker_threshold=2, circuit_breaker_cooldown_s=0.01)
     ) as client:
-        with pytest.raises(RoboflowAPIError):
-            await client.request("GET", "/flaky")
-        await anyio.sleep(0.05)
-        assert await client.request("GET", "/flaky") == {"ok": True}
-        # Closed again: the next failure counts from zero, so with a
-        # threshold of 1 it opens the circuit only after it happens.
-        with pytest.raises(RoboflowAPIError):
-            await client.request("GET", "/flaky")
+        for _ in range(2):
+            with pytest.raises(RoboflowAPIError):
+                await client.request("GET", "/thing")
+        with pytest.raises(CircuitOpenError):
+            await client.request("GET", "/thing")
 
-    assert route.call_count == 3
+        await anyio.sleep(0.05)
+        with pytest.raises(NotFoundError):  # the probe
+            await client.request("GET", "/thing")
+        with pytest.raises(RoboflowAPIError):  # one failure: still closed
+            await client.request("GET", "/thing")
+        assert await client.request("GET", "/thing") == {"ok": True}
+
+    assert route.call_count == 5
 
 
 @respx.mock
