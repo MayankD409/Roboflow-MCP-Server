@@ -37,11 +37,6 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# `[sdk]` is the Roboflow Python SDK, needed only for `roboflow_download_export`
-# (the SDK handles multipart zip unpacking).
-sdk = [
-  "roboflow>=1.1",
-]
 dev = [
   "pytest>=8.3",
   "pytest-asyncio>=0.24",
@@ -111,7 +106,7 @@ warn_redundant_casts = true
 plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
-module = ["roboflow.*", "vcr.*", "PIL.*"]
+module = ["vcr.*", "PIL.*"]
 ignore_missing_imports = true
 
 # ---------- pytest ----------
