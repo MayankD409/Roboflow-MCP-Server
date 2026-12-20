@@ -71,6 +71,13 @@ this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Removed
 
+- `roboflow_add_reviewed_to_dataset`, with the `ROBOFLOW_SESSION_COOKIE`
+  and `ROBOFLOW_APP_URL` settings and `RoboflowClient.request_app_session`.
+  It replayed a private app.roboflow.com endpoint, reverse-engineered from
+  the web app, with a browser session cookie: a full-account credential
+  on an undocumented contract that could break at any time. Use
+  Roboflow's web app or its own MCP server to add reviewed jobs to the
+  dataset; `roboflow_list_annotation_jobs` still flags which are ready.
 - The `[sdk]` extra. Nothing imports the Roboflow SDK; dropping it
   removes 15 packages from the lockfile.
 

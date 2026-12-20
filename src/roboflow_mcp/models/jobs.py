@@ -13,8 +13,7 @@ class AnnotationJob(BaseModel):
     id: str
     name: str | None = None
     status: str | None = None
-    # Internal project id (not the slug) — the add-to-dataset endpoint
-    # addresses projects by this id.
+    # Roboflow's internal project id, not the slug.
     project: str | None = None
     num_images: int = Field(default=0, alias="numImages")
     unannotated: int = 0
@@ -48,29 +47,3 @@ class JobsList(BaseModel):
     ready_to_add_jobs: int
     ready_to_add_images: int
     jobs: list[AnnotationJob]
-
-
-class JobAddResult(BaseModel):
-    """Outcome of one add-to-dataset call."""
-
-    job_id: str
-    name: str | None = None
-    images_expected: int
-    images_added: int
-    train: int
-    valid: int
-    test: int
-    ok: bool
-    error: str | None = None
-
-
-class AddReviewedResult(BaseModel):
-    """Response shape for ``roboflow_add_reviewed_to_dataset``."""
-
-    project: str
-    jobs_added: int
-    images_added: int
-    split_counts: dict[str, int]
-    all_ok: bool
-    aborted_on: str | None = None
-    results: list[JobAddResult]

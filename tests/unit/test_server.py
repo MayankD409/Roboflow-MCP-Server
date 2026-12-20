@@ -73,8 +73,18 @@ async def test_list_tools_returns_all_tools() -> None:
         "roboflow_export_version",
         "roboflow_delete_version",
         "roboflow_download_export",
+        # v0.4 annotation jobs
+        "roboflow_list_annotation_jobs",
     }
     assert expected <= names, f"Missing tools: {expected - names}"
+
+
+async def test_session_cookie_tool_is_not_registered() -> None:
+    """The tool that replayed a private web-app endpoint with a browser
+    session cookie was removed; it must not come back by accident."""
+    mcp = build_server(_make_settings())
+    names = {tool.name for tool in await mcp.list_tools()}
+    assert "roboflow_add_reviewed_to_dataset" not in names
 
 
 async def test_v03_resource_registered() -> None:

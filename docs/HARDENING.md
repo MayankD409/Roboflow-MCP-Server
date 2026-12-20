@@ -48,8 +48,8 @@ everything else is invisible.
 
 ## Destructive operations
 
-Removing or replacing tags, deleting an image or a version, downloading an
-export and adding reviewed annotation jobs to the dataset are destructive.
+Removing or replacing tags, deleting an image or a version, and
+downloading an export are destructive.
 To run them you need **both**:
 
 1. `ROBOFLOW_MCP_MODE=curate` or `full`.
@@ -67,9 +67,8 @@ the check.
 
 Every tool accepts `dry_run=True`. When set, the tool returns the prepared
 HTTP request (method, path, params with `api_key` redacted, body) without
-contacting the Roboflow API. The mode and confirm checks still run first,
-and `roboflow_add_reviewed_to_dataset` still reads the job list to plan its
-requests. Useful for:
+contacting the Roboflow API. The mode and confirm checks still run first.
+Useful for:
 
 - Convincing yourself the LLM is about to do the right thing.
 - Screenshotting a request for a bug report.

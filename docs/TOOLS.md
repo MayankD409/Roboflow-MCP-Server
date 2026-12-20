@@ -12,8 +12,7 @@ required to call it.
   - `full` — full only
 - **Destructive** tools additionally require `confirm="yes"`.
 - Every tool accepts `dry_run=True` to preview the HTTP request without
-  calling the API. The mode and confirm checks still apply, and
-  `roboflow_add_reviewed_to_dataset` still reads the job list to plan.
+  calling the API. The mode and confirm checks still apply.
 
 ## Workspace + project
 
@@ -61,23 +60,11 @@ request is built. See `docs/SECURITY_MODEL.md` threats T3/T4/T8.
 | Tool | Scope | Wraps |
 |---|---|---|
 | `roboflow_list_annotation_jobs` | readonly | `GET /{ws}/{project}/jobs` |
-| `roboflow_add_reviewed_to_dataset` | curate (destructive) | `POST {app}/datasets/addImagesFromJobToDataset` per job |
 
 `roboflow_list_annotation_jobs` reads the Annotate-tab queues; jobs
-whose images are all approved are flagged `ready_to_add`.
-
-`roboflow_add_reviewed_to_dataset` moves every fully-reviewed job into
-the dataset with train/valid/test counts that land on the requested
-global ratios (default 70/20/10). Roboflow has **no public API** for
-this action, so the tool replays the web app's internal endpoint and
-requires `ROBOFLOW_SESSION_COOKIE` — the Cookie header from a logged-in
-app.roboflow.com browser session. Session cookies expire; on 401/403
-the error tells you to refresh the value. Treat the cookie as a
-full-account credential (it is scrubbed from logs like the API key).
-If Roboflow ever changes the internal contract, the tool aborts on the
-first response that doesn't match `{"success": true, "numImagesAdded": N}`;
-re-running after a partial failure picks up exactly the remaining jobs
-because added jobs leave the review queue server-side.
+whose images are all approved are flagged `ready_to_add`. Moving them
+into the dataset ("Add to Dataset") has no public REST endpoint, so do it
+in Roboflow's web app or with Roboflow's own MCP server.
 
 ## Dataset versions (v0.3)
 

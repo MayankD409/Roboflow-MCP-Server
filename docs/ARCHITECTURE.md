@@ -31,8 +31,8 @@ you change a layer.
 ## Principles
 
 - **Tools are thin.** A tool function validates input, calls the client, and
-  shapes the response. The batch upload (a fan-out) and the annotation-job
-  split planner are the two places with real logic.
+  shapes the response. The batch upload (a fan-out) is the one place with
+  real logic.
 - **One domain per file.** `workspace.py`, `project.py`, `image.py`, etc.
   Easier to review, easier for contributors to find their way.
 - **Pydantic at the edges.** Inputs and outputs are pydantic models so JSON

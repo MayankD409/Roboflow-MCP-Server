@@ -40,12 +40,9 @@ _INSTRUCTIONS = (
     "path uploads go through a path-traversal guard and must live under "
     "ROBOFLOW_MCP_UPLOAD_ROOTS; every image is validated with Pillow "
     "before upload. Every invocation is recorded in the JSONL audit "
-    "log at ROBOFLOW_MCP_AUDIT_LOG (stderr if unset). Annotation-job "
-    "tools list Annotate-tab review queues and move fully-reviewed job "
-    "images into the dataset; roboflow_add_reviewed_to_dataset "
-    "additionally needs ROBOFLOW_SESSION_COOKIE (an app.roboflow.com "
-    "browser-session cookie) because Roboflow has no public API for "
-    "that action."
+    "log at ROBOFLOW_MCP_AUDIT_LOG (stderr if unset). "
+    "roboflow_list_annotation_jobs lists the Annotate-tab job queues and "
+    "flags jobs ready to add to the dataset."
 )
 
 
@@ -62,14 +59,7 @@ def build_server(
     and build fresh instances.
     """
     settings = settings or RoboflowSettings()
-    session_cookie = (
-        settings.session_cookie.get_secret_value() if settings.session_cookie else ""
-    )
-    configure_logging(
-        settings.log_level,
-        secret=settings.api_key.get_secret_value(),
-        extra_secrets=(session_cookie,) if session_cookie else None,
-    )
+    configure_logging(settings.log_level, secret=settings.api_key.get_secret_value())
     http_client = client or RoboflowClient(settings)
     audit_logger = audit or AuditLogger(path=settings.audit_log_path)
     mcp = FastMCP(name="mcp-server-roboflow", instructions=_INSTRUCTIONS)
