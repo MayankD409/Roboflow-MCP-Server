@@ -6,6 +6,8 @@ import base64
 import io
 import ipaddress
 import json
+import os
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -23,6 +25,7 @@ from roboflow_mcp.errors import (
     ToolDisabledError,
     UrlGuardError,
 )
+from roboflow_mcp.models import io as io_models
 from roboflow_mcp.models.upload import (
     BatchUploadResult,
     DeleteResult,
@@ -234,6 +237,61 @@ async def test_upload_image_path_happy(
     assert isinstance(result, UploadResult)
     assert result.filename == "cat.png"
     assert result.success
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="symlinks need admin on Windows")
+@respx.mock
+async def test_upload_image_path_does_not_follow_a_symlink_swapped_in_after_the_check(
+    settings_factory: SettingsFactory,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Between the path guard's check and the read, a file inside the root
+    could be replaced by a symlink to a file outside it. The read must not
+    follow that link."""
+    root = tmp_path / "uploads"
+    root.mkdir()
+    outside = tmp_path / "private.png"
+    outside.write_bytes(_png_bytes())
+    swapped = root / "cat.png"
+    os.symlink(outside, swapped)
+    # The guard already approved the path; the swap happens right after.
+    monkeypatch.setattr(io_models, "resolve_local_path", lambda _path, _roots: swapped)
+    upload = respx.post("https://api.roboflow.com/dataset/widgets/upload").mock(
+        return_value=httpx.Response(200, json={"success": True, "id": "img_cat"})
+    )
+    settings = settings_factory(workspace="acme", upload_roots=(root,))
+    async with RoboflowClient(settings) as client:
+        with pytest.raises(PathGuardError):
+            await upload_tools.upload_image_impl(
+                "widgets",
+                {"kind": "path", "path": str(swapped)},
+                workspace=None,
+                client=client,
+                settings=settings,
+            )
+    assert not upload.called
+
+
+async def test_upload_image_path_over_the_size_cap_is_refused(
+    settings_factory: SettingsFactory, tmp_path: Path
+) -> None:
+    root = tmp_path / "uploads"
+    root.mkdir()
+    big = root / "big.png"
+    big.write_bytes(_png_bytes() + b"\0" * 1024)
+    settings = settings_factory(
+        workspace="acme", upload_roots=(root,), max_upload_bytes=512
+    )
+    async with RoboflowClient(settings) as client:
+        with pytest.raises(ImageGuardError, match="exceeds"):
+            await upload_tools.upload_image_impl(
+                "widgets",
+                {"kind": "path", "path": str(big)},
+                workspace=None,
+                client=client,
+                settings=settings,
+            )
 
 
 async def test_upload_image_path_traversal_rejected(
