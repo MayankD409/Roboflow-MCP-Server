@@ -31,6 +31,10 @@ _EXFIL_TARGETS = [
     ("ecs-metadata.attacker.example", "169.254.170.2", "ECS task metadata"),
     # AWS IMDSv2 IPv6
     ("aws-v6.attacker.example", "fd00:ec2::254", "AWS IMDSv2 IPv6"),
+    # Alibaba Cloud metadata lives in CGNAT shared space (100.64.0.0/10),
+    # which Python's is_private does not cover
+    ("alibaba-metadata.attacker.example", "100.100.100.200", "Alibaba metadata"),
+    ("cgnat-attacker.example", "100.64.0.1", "CGNAT shared space"),
     # Localhost escape attempts
     ("localhost-attacker.example", "127.0.0.1", "localhost"),
     ("loopback-alias.example", "127.1.2.3", "loopback"),

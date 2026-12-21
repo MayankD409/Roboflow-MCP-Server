@@ -21,18 +21,19 @@ _ALLOWED_LOG_LEVELS = {"DEBUG", "INFO", "WARNING", "ERROR"}
 class ServerMode(str, Enum):
     """Capability scope applied to every tool call.
 
-    ``readonly`` blocks destructive operations (tag removals, future deletes).
-    ``curate`` allows dataset curation (tag removals, uploads, deletes, etc.).
-    ``full`` additionally allows quota-heavy or training/inference ops.
+    ``readonly`` allows reads only; every write is refused.
+    ``curate`` allows dataset curation (tags, uploads, annotations, deletes).
+    ``full`` additionally allows quota-heavy ops (version generation).
     """
 
     READONLY = "readonly"
     CURATE = "curate"
     FULL = "full"
 
-    @classmethod
-    def allows_destructive(cls, mode: ServerMode) -> bool:
-        return mode in (cls.CURATE, cls.FULL)
+    def at_least(self, minimum: ServerMode) -> bool:
+        """True when this mode grants everything ``minimum`` grants."""
+        order = (ServerMode.READONLY, ServerMode.CURATE, ServerMode.FULL)
+        return order.index(self) >= order.index(minimum)
 
 
 def _parse_csv(raw: object) -> frozenset[str]:
@@ -81,17 +82,6 @@ class RoboflowSettings(BaseSettings):
     api_url: str = Field(
         default="https://api.roboflow.com",
         alias="ROBOFLOW_API_URL",
-    )
-    # The app host + browser-session cookie back the few curation actions
-    # (annotation-job "Add to Dataset") that have no public API. Unset
-    # cookie = those tools refuse to run; everything else is unaffected.
-    app_url: str = Field(
-        default="https://app.roboflow.com",
-        alias="ROBOFLOW_APP_URL",
-    )
-    session_cookie: SecretStr | None = Field(
-        default=None,
-        alias="ROBOFLOW_SESSION_COOKIE",
     )
     log_level: str = Field(default="INFO", alias="ROBOFLOW_MCP_LOG_LEVEL")
 

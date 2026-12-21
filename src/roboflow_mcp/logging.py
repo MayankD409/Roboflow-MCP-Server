@@ -112,8 +112,8 @@ def configure_logging(
     """Install a single stream handler on the root logger.
 
     Idempotent: replaces any existing handlers so we don't double-print.
-    ``extra_secrets`` carries additional literals to scrub (e.g. the
-    app-session cookie) alongside the API key.
+    ``extra_secrets`` carries additional literals to scrub alongside the
+    API key.
     """
     handler = logging.StreamHandler()
     handler.setFormatter(

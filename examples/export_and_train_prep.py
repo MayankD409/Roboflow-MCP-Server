@@ -33,7 +33,7 @@ POLL_TIMEOUT_S = 30 * 60  # 30 minutes
 
 async def main() -> int:
     settings = RoboflowSettings()
-    project = os.environ.get("ROBOFLOW_PROJECT", "boxes")
+    project = os.environ.get("ROBOFLOW_PROJECT", "widgets")
 
     async with RoboflowClient(settings) as client:
         # 1. Kick off async generation.

@@ -26,7 +26,7 @@ from mcp.server.fastmcp import FastMCP
 from ..audit import AuditLogger
 from ..client import RoboflowClient
 from ..config import RoboflowSettings
-from ..guards import destructive, is_tool_enabled, validate_bounds
+from ..guards import destructive, is_tool_enabled, validate_bounds, writes
 from ..models.io import ImageSource, resolve_source
 from ..models.upload import (
     BatchSummary,
@@ -35,9 +35,10 @@ from ..models.upload import (
     ImageDetail,
     UploadResult,
 )
-from ._common import dry_run_preview, resolve_workspace
+from ._common import api_path, dry_run_preview, resolve_workspace
 
 
+@writes
 async def upload_image_impl(
     project: str,
     source: ImageSource | dict[str, Any],
@@ -63,7 +64,7 @@ async def upload_image_impl(
         max_list=settings.max_list_length,
     )
     slug = resolve_workspace(workspace, settings)
-    path = f"/dataset/{project}/upload"
+    path = api_path("dataset", project, "upload")
     params: dict[str, Any] = {}
     if split:
         params["split"] = split
@@ -111,6 +112,7 @@ async def upload_image_impl(
     )
 
 
+@writes
 async def upload_images_batch_impl(
     project: str,
     sources: Sequence[ImageSource | dict[str, Any]],
@@ -133,13 +135,14 @@ async def upload_images_batch_impl(
         )
     if concurrency < 1 or concurrency > 16:
         raise ValueError("concurrency must be between 1 and 16")
+    path = api_path("dataset", project, "upload")
 
     if dry_run:
         slug = resolve_workspace(workspace, settings)
         return dry_run_preview(
             "roboflow_upload_images_batch",
             method="POST",
-            path=f"/dataset/{project}/upload",
+            path=path,
             body={
                 "workspace": slug,
                 "batch_size": len(sources),
@@ -197,30 +200,37 @@ async def delete_image_impl(
     client: RoboflowClient,
     settings: RoboflowSettings,
 ) -> DeleteResult | dict[str, Any]:
-    """Delete one image from a project. Destructive: requires confirm='yes'."""
+    """Delete one image from a project. Destructive: requires confirm='yes'.
+
+    Roboflow removes images by ID list (``DELETE /{ws}/{project}/images``
+    with ``{"images": [...]}``) and answers 204 with no body. An image no
+    other project uses is deleted for good.
+    """
     validate_bounds(
         {"project": project, "image_id": image_id, "workspace": workspace},
         max_string=settings.max_string_length,
         max_list=settings.max_list_length,
     )
     slug = resolve_workspace(workspace, settings)
-    path = f"/{slug}/{project}/images/{image_id}"
+    path = api_path(slug, project, "images")
+    body = {"images": [image_id]}
 
     if dry_run:
         return dry_run_preview(
             "roboflow_delete_image",
             method="DELETE",
             path=path,
+            body=body,
         )
 
-    response = await client.request("DELETE", path)
+    response = await client.request("DELETE", path, json=body)
     return DeleteResult(
         success=bool((response or {}).get("success", True))
         if isinstance(response, dict)
         else True,
         image_id=image_id,
         project=project,
-        raw=response if isinstance(response, dict) else {"raw": str(response)},
+        raw=response if isinstance(response, dict) else {},
     )
 
 
@@ -240,7 +250,7 @@ async def get_image_impl(
         max_list=settings.max_list_length,
     )
     slug = resolve_workspace(workspace, settings)
-    path = f"/{slug}/{project}/images/{image_id}"
+    path = api_path(slug, project, "images", image_id)
 
     if dry_run:
         return dry_run_preview("roboflow_get_image", method="GET", path=path)
@@ -265,7 +275,7 @@ async def list_image_batches_impl(
         max_list=settings.max_list_length,
     )
     slug = resolve_workspace(workspace, settings)
-    path = f"/{slug}/{project}/batches"
+    path = api_path(slug, project, "batches")
 
     if dry_run:
         return dry_run_preview("roboflow_list_image_batches", method="GET", path=path)
@@ -318,6 +328,7 @@ def register(
 
             Every mode runs through URL / path / image safety guards
             before the upload. ``split`` is "train" / "valid" / "test".
+            Needs ROBOFLOW_MCP_MODE=curate or full.
             """
             args = {
                 "project": project,
@@ -361,7 +372,8 @@ def register(
 
             ``sources`` is a list of :class:`ImageSource` dicts. Failed
             uploads don't abort the batch; the response reports
-            per-image outcomes in ``results`` and ``errors``.
+            per-image outcomes in ``results`` and ``errors``. Needs
+            ROBOFLOW_MCP_MODE=curate or full.
             """
             args = {
                 "project": project,

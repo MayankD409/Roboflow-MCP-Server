@@ -6,12 +6,15 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+# Roboflow's own format ids for GET /{ws}/{project}/{version}/{format}, as
+# listed in its export docs and SDK (e.g. Pascal VOC is "voc", YOLOv5 is
+# "yolov5pytorch"). Which ones work depends on the project type.
 ExportFormat = Literal[
     "coco",
-    "yolov5",
+    "yolov5pytorch",
     "yolov8",
     "yolov11",
-    "pascal-voc",
+    "voc",
     "createml",
     "tfrecord",
     "multiclass",

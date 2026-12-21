@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 import pytest
 from mcp.server.fastmcp import FastMCP
+from mcp.server.fastmcp.exceptions import ToolError
 from pydantic import SecretStr
 
 from roboflow_mcp.config import RoboflowSettings, ServerMode
@@ -72,8 +73,18 @@ async def test_list_tools_returns_all_tools() -> None:
         "roboflow_export_version",
         "roboflow_delete_version",
         "roboflow_download_export",
+        # v0.4 annotation jobs
+        "roboflow_list_annotation_jobs",
     }
     assert expected <= names, f"Missing tools: {expected - names}"
+
+
+async def test_session_cookie_tool_is_not_registered() -> None:
+    """The tool that replayed a private web-app endpoint with a browser
+    session cookie was removed; it must not come back by accident."""
+    mcp = build_server(_make_settings())
+    names = {tool.name for tool in await mcp.list_tools()}
+    assert "roboflow_add_reviewed_to_dataset" not in names
 
 
 async def test_v03_resource_registered() -> None:
@@ -103,6 +114,16 @@ async def test_deny_list_filters_registration() -> None:
     assert "roboflow_remove_image_tags" not in names
     assert "roboflow_set_image_tags" not in names
     assert "roboflow_add_image_tags" in names
+
+
+async def test_readonly_server_refuses_writes() -> None:
+    """The default mode must stop a write before any HTTP request."""
+    mcp = build_server(_make_settings(mode=ServerMode.READONLY, workspace="acme"))
+    with pytest.raises(ToolError, match="readonly"):
+        await mcp.call_tool(
+            "roboflow_add_image_tags",
+            {"project": "widgets", "image_id": "img_abc", "tags": ["sku-42"]},
+        )
 
 
 def test_main_invokes_run_over_stdio(monkeypatch: pytest.MonkeyPatch) -> None:

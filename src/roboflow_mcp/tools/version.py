@@ -27,7 +27,7 @@ from ..audit import AuditLogger
 from ..client import RoboflowClient
 from ..config import RoboflowSettings
 from ..errors import NotFoundError
-from ..guards import destructive, is_tool_enabled, validate_bounds
+from ..guards import destructive, is_tool_enabled, quota_heavy, validate_bounds
 from ..models.upload import DeleteResult
 from ..models.version import (
     ExportFormat,
@@ -36,7 +36,7 @@ from ..models.version import (
     VersionGenerationStatus,
     VersionSummary,
 )
-from ._common import dry_run_preview, resolve_workspace
+from ._common import api_path, dry_run_preview, resolve_workspace
 
 
 async def list_versions_impl(
@@ -53,7 +53,7 @@ async def list_versions_impl(
         max_list=settings.max_list_length,
     )
     slug = resolve_workspace(workspace, settings)
-    path = f"/{slug}/{project}"
+    path = api_path(slug, project)
     if dry_run:
         return dry_run_preview(
             "roboflow_list_versions",
@@ -96,7 +96,7 @@ async def get_version_impl(
         max_list=settings.max_list_length,
     )
     slug = resolve_workspace(workspace, settings)
-    path = f"/{slug}/{project}/{version}"
+    path = api_path(slug, project, version)
     if dry_run:
         return dry_run_preview("roboflow_get_version", method="GET", path=path)
     response = await client.request("GET", path)
@@ -107,7 +107,7 @@ async def get_version_impl(
     )
 
 
-@destructive
+@quota_heavy
 async def create_version_impl(
     project: str,
     *,
@@ -127,7 +127,7 @@ async def create_version_impl(
         max_list=settings.max_list_length,
     )
     slug = resolve_workspace(workspace, settings)
-    path = f"/{slug}/{project}/generate"
+    path = api_path(slug, project, "generate")
     body: dict[str, Any] = {}
     if preprocessing:
         body["preprocessing"] = preprocessing
@@ -169,7 +169,7 @@ async def get_version_generation_status_impl(
         max_list=settings.max_list_length,
     )
     slug = resolve_workspace(workspace, settings)
-    path = f"/{slug}/{project}/{version}"
+    path = api_path(slug, project, version)
     if dry_run:
         return dry_run_preview(
             "roboflow_get_version_generation_status", method="GET", path=path
@@ -221,7 +221,7 @@ async def export_version_impl(
         max_list=settings.max_list_length,
     )
     slug = resolve_workspace(workspace, settings)
-    path = f"/{slug}/{project}/{version}/{export_format}"
+    path = api_path(slug, project, version, export_format)
     if dry_run:
         return dry_run_preview("roboflow_export_version", method="GET", path=path)
     response = await client.request("GET", path)
@@ -259,7 +259,7 @@ async def delete_version_impl(
         max_list=settings.max_list_length,
     )
     slug = resolve_workspace(workspace, settings)
-    path = f"/{slug}/{project}/{version}"
+    path = api_path(slug, project, version)
     if dry_run:
         return dry_run_preview("roboflow_delete_version", method="DELETE", path=path)
     response = await client.request("DELETE", path)
@@ -348,8 +348,8 @@ def register(
         ) -> dict[str, Any]:
             """Kick off an async version generation (quota-heavy).
 
-            Destructive-of-quota: requires confirm='yes' and
-            ROBOFLOW_MCP_MODE=curate or full. After this returns,
+            Spends quota: requires confirm='yes' and
+            ROBOFLOW_MCP_MODE=full. After this returns,
             poll ``roboflow_get_version_generation_status`` until the
             new version reports ``status="ready"``.
             """

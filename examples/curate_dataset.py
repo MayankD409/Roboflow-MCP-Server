@@ -4,7 +4,7 @@ Uses the v0.1 tag tools to find all images with a stale tag, re-tag them
 under a new name, and verify with a follow-up search.
 
 Run with:
-    ROBOFLOW_API_KEY=... ROBOFLOW_WORKSPACE=contoro \
+    ROBOFLOW_API_KEY=... ROBOFLOW_WORKSPACE=acme \
     ROBOFLOW_MCP_MODE=curate \
     python examples/curate_dataset.py
 """
@@ -26,7 +26,7 @@ from roboflow_mcp.tools.image import (
 
 async def main() -> int:
     settings = RoboflowSettings()  # reads env
-    project = os.environ.get("ROBOFLOW_PROJECT", "boxes")
+    project = os.environ.get("ROBOFLOW_PROJECT", "widgets")
 
     async with RoboflowClient(settings) as client:
         found = await search_images_impl(

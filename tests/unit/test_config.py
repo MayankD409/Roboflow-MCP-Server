@@ -61,12 +61,12 @@ def test_defaults_for_optional_fields(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_workspace_and_api_url_override(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("ROBOFLOW_API_KEY", "k")
-    monkeypatch.setenv("ROBOFLOW_WORKSPACE", "contoro")
+    monkeypatch.setenv("ROBOFLOW_WORKSPACE", "acme")
     monkeypatch.setenv("ROBOFLOW_API_URL", "https://proxy.example/api")
 
     settings = RoboflowSettings()
 
-    assert settings.workspace == "contoro"
+    assert settings.workspace == "acme"
     assert settings.api_url == "https://proxy.example/api"
 
 
@@ -118,14 +118,14 @@ def test_csv_lists_parse_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
         "roboflow_get_workspace, roboflow_list_projects",
     )
     monkeypatch.setenv("ROBOFLOW_MCP_DENY_TOOLS", "roboflow_remove_image_tags")
-    monkeypatch.setenv("ROBOFLOW_MCP_WORKSPACE_ALLOWLIST", "contoro,acme")
+    monkeypatch.setenv("ROBOFLOW_MCP_WORKSPACE_ALLOWLIST", "acme,acme-labs")
 
     settings = RoboflowSettings()
     assert settings.allow_tools == frozenset(
         {"roboflow_get_workspace", "roboflow_list_projects"}
     )
     assert settings.deny_tools == frozenset({"roboflow_remove_image_tags"})
-    assert settings.workspace_allowlist == frozenset({"contoro", "acme"})
+    assert settings.workspace_allowlist == frozenset({"acme", "acme-labs"})
 
 
 def test_audit_log_path_from_env(

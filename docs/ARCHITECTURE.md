@@ -15,11 +15,12 @@ you change a layer.
 +----------------+-----------------+
                  |
 +----------------v-----------------+
-| tools/  (one file per domain)    |   thin wrappers, pydantic I/O
+| tools/  (one file per domain)    |   input checks, mode gates, pydantic I/O
+| guards.py, safety/               |   (guards.py, safety/ do the checking)
 +----------------+-----------------+
                  |
 +----------------v-----------------+
-| client.py (httpx) + sdk.py       |   auth, retries, error mapping
+| client.py (httpx)                |   auth, quotas, retries, circuit breaker
 +----------------+-----------------+
                  |
 +----------------v-----------------+
@@ -29,9 +30,10 @@ you change a layer.
 
 ## Principles
 
-- **Tools are thin.** A tool function validates input, calls a single client
-  method, shapes the response. No business logic, no fan-out.
-- **One domain per file.** `workspace.py`, `projects.py`, `images.py`, etc.
+- **Tools are thin.** A tool function validates input, calls the client, and
+  shapes the response. The batch upload (a fan-out) is the one place with
+  real logic.
+- **One domain per file.** `workspace.py`, `project.py`, `image.py`, etc.
   Easier to review, easier for contributors to find their way.
 - **Pydantic at the edges.** Inputs and outputs are pydantic models so JSON
   Schema falls out for free and MCP clients get proper type hints.
@@ -45,23 +47,24 @@ you change a layer.
 | Path | What |
 |---|---|
 | `src/roboflow_mcp/server.py` | FastMCP app, `main()` entry point |
-| `src/roboflow_mcp/config.py` | Pydantic settings from env |
-| `src/roboflow_mcp/client.py` | Async httpx client, retries |
-| `src/roboflow_mcp/sdk.py` | Roboflow Python SDK adapter |
-| `src/roboflow_mcp/errors.py` | Typed exceptions, MCP mapping |
-| `src/roboflow_mcp/logging.py` | Structured logging, scrubber |
+| `src/roboflow_mcp/config.py` | Pydantic settings from env, server modes |
+| `src/roboflow_mcp/client.py` | Async httpx client: auth, retries, quotas, circuit breaker |
+| `src/roboflow_mcp/guards.py` | Tool allow/deny lists, workspace allowlist, mode gates |
+| `src/roboflow_mcp/safety/` | URL (SSRF), local-path, image and untrusted-text guards |
+| `src/roboflow_mcp/audit.py` | JSONL audit log |
+| `src/roboflow_mcp/errors.py` | Typed exceptions |
+| `src/roboflow_mcp/logging.py` | Structured logging, secret scrubber |
 | `src/roboflow_mcp/models/` | Pydantic request and response models |
 | `src/roboflow_mcp/tools/` | One module per domain |
 | `src/roboflow_mcp/resources/` | Read-only MCP resources |
-| `src/roboflow_mcp/prompts/` | Reusable MCP prompts |
-| `tests/unit/` | Pure unit tests, HTTP mocked |
-| `tests/integration/` | Boot the server, call tools end-to-end |
-| `tests/contract/` | Opt-in tests against the real API |
+| `tests/unit/` | Unit tests, HTTP mocked with `respx` |
+| `tests/redteam/` | Adversarial inputs: SSRF, path traversal, prompt injection, malformed images |
 
 ## Testing layers
 
 | Layer | What it covers | Runs in CI? |
 |---|---|---|
-| Unit | One tool at a time, HTTP mocked with `respx` | Yes |
-| Integration | Stdio server boots, `list_tools`, `call_tool` | Yes |
-| Contract | Real Roboflow API calls via VCR cassettes or live | Only if `ROBOFLOW_TEST_API_KEY` is set |
+| Unit | One tool or module at a time, HTTP mocked with `respx` | Yes |
+| Red team | Adversarial input corpora against the safety guards | Yes |
+| Container smoke | Builds the Docker image; the server must answer an MCP `initialize` | Yes |
+| Contract | Real Roboflow API calls | Not yet: the `contract` pytest marker exists, no tests use it |

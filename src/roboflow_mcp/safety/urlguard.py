@@ -11,17 +11,16 @@ This module:
    the operator has set ``ROBOFLOW_MCP_ALLOW_INSECURE=1``).
 2. Resolves the hostname via DNS and rejects any reply that contains an IP
    in a blocked range (RFC1918, loopback, link-local, cloud metadata,
-   multicast, reserved).
+   multicast, reserved, or anything else not globally routable).
 3. Streams the response with an explicit byte cap and timeout so a
    cooperative-looking URL can't exhaust memory.
 
 Residual risk: a DNS rebinding attack between our ``getaddrinfo`` call and
 httpx's internal resolution can swing the IP under us. Closing that window
 needs a custom httpx ``AsyncBaseTransport`` that pins the IP after the
-initial lookup and is being deferred to v0.5. The current guard still
-catches the attack class nearly all real SSRF exploits land in, and is
-documented in ``docs/SECURITY_MODEL.md`` as threat T3 (partial mitigation
-today, full in v0.5).
+initial lookup, which isn't implemented. The current guard still catches
+the attack class nearly all real SSRF exploits land in; the gap is
+documented in ``docs/SECURITY_MODEL.md`` under threat T3.
 """
 
 from __future__ import annotations
@@ -85,6 +84,10 @@ def _is_blocked_ip(
         return True, f"{ip} is IANA-reserved"
     if ip.is_private:
         return True, f"{ip} is a private-network address"
+    if not ip.is_global:
+        # Ranges is_private misses, e.g. CGNAT 100.64.0.0/10, where Alibaba
+        # Cloud's metadata service (100.100.100.200) lives.
+        return True, f"{ip} is not a globally routable address"
     return False, ""
 
 

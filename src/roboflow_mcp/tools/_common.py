@@ -2,11 +2,32 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from ..config import RoboflowSettings
 from ..errors import ConfigurationError
 from ..guards import check_workspace_allowed
+
+# A single URL path segment. httpx resolves "." and ".." and treats "?" and
+# "#" as the end of the path, so a model-supplied project or image id holding
+# any of them could send the request to another endpoint or workspace.
+_PATH_SEGMENT = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9._-]*")
+
+
+def api_path(*segments: str) -> str:
+    """Join API path segments into ``/a/b/c``, refusing any that could escape.
+
+    Raises ``ValueError`` for an empty segment, one starting with ``.``, or
+    one holding anything but letters, digits, ``.``, ``_`` and ``-``.
+    """
+    for segment in segments:
+        if not _PATH_SEGMENT.fullmatch(segment):
+            raise ValueError(
+                f"Invalid path segment {segment!r}: use letters, digits, "
+                "'_', '-' and '.' (not first)."
+            )
+    return "/" + "/".join(segments)
 
 
 def resolve_workspace(arg: str | None, settings: RoboflowSettings) -> str:

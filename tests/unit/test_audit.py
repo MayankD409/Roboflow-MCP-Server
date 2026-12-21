@@ -37,8 +37,8 @@ def test_log_writes_single_jsonl_line_to_stream() -> None:
     logger.log(
         tool="roboflow_get_workspace",
         mode="readonly",
-        workspace="contoro",
-        args={"workspace": "contoro"},
+        workspace="acme",
+        args={"workspace": "acme"},
         outcome="ok",
         http_status=200,
         duration_ms=12.3,
@@ -48,7 +48,7 @@ def test_log_writes_single_jsonl_line_to_stream() -> None:
     payload = json.loads(text)
     assert payload["tool"] == "roboflow_get_workspace"
     assert payload["mode"] == "readonly"
-    assert payload["workspace"] == "contoro"
+    assert payload["workspace"] == "acme"
     assert payload["outcome"] == "ok"
     assert payload["http_status"] == 200
     assert payload["duration_ms"] == 12.3
@@ -63,7 +63,7 @@ def test_log_never_contains_raw_args(tmp_path: Path) -> None:
     logger.log(
         tool="roboflow_add_image_tags",
         mode="curate",
-        workspace="contoro",
+        workspace="acme",
         args={"api_key": "leaked_secret_XYZ", "tags": ["leaked_tag"]},
         outcome="ok",
         http_status=200,

@@ -1,7 +1,7 @@
 """Upload a local image and attach a YOLO annotation.
 
 Run with:
-    ROBOFLOW_API_KEY=... ROBOFLOW_WORKSPACE=contoro \
+    ROBOFLOW_API_KEY=... ROBOFLOW_WORKSPACE=acme \
     ROBOFLOW_MCP_MODE=curate \
     ROBOFLOW_MCP_UPLOAD_ROOTS=/path/to/images \
     python examples/upload_and_annotate.py
@@ -25,7 +25,7 @@ from roboflow_mcp.tools.upload import upload_image_impl
 
 async def main() -> int:
     settings = RoboflowSettings()
-    project = os.environ.get("ROBOFLOW_PROJECT", "boxes")
+    project = os.environ.get("ROBOFLOW_PROJECT", "widgets")
     image_path = os.environ.get(
         "EXAMPLE_IMAGE", str(Path.home() / "Pictures" / "sample.jpg")
     )
