@@ -18,6 +18,8 @@ from __future__ import annotations
 
 import base64
 import binascii
+import os
+import stat
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated, Any, Literal
@@ -25,7 +27,7 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from ..config import RoboflowSettings
-from ..errors import ImageGuardError
+from ..errors import ImageGuardError, PathGuardError
 from ..safety.imageguard import ImageInfo, validate_image_bytes
 from ..safety.paths import resolve_local_path
 from ..safety.urlguard import fetch_bytes_safely
@@ -99,6 +101,28 @@ def _filename_from_url(url: str) -> str:
     return cleaned[:200]
 
 
+def _read_vetted_file(path: Path, max_bytes: int) -> bytes:
+    """Read a path that :func:`resolve_local_path` approved, safely.
+
+    The file could be swapped for a symlink (or a FIFO) between that check
+    and this open; ``O_NOFOLLOW`` makes the open fail on a symlink and the
+    regular-file check refuses anything else. Reading stops one byte past
+    ``max_bytes``, so an oversized file is never loaded whole. (Windows has
+    no ``O_NOFOLLOW``; there ``O_BINARY`` keeps the bytes untranslated.)
+    """
+    flags = os.O_RDONLY
+    for optional in ("O_NOFOLLOW", "O_NONBLOCK", "O_BINARY"):
+        flags |= getattr(os, optional, 0)
+    try:
+        fd = os.open(path, flags)
+    except OSError as exc:
+        raise PathGuardError(f"Could not open {path}: {exc.strerror}") from exc
+    with os.fdopen(fd, "rb") as fh:
+        if not stat.S_ISREG(os.fstat(fh.fileno()).st_mode):
+            raise PathGuardError(f"{path} is not a regular file")
+        return fh.read(max_bytes + 1)
+
+
 async def resolve_source(
     source: ImageSource | dict[str, Any],
     settings: RoboflowSettings,
@@ -136,7 +160,7 @@ async def resolve_source(
                 "absolute directories to enable them."
             )
         resolved_path = resolve_local_path(source.path, settings.upload_roots)
-        content = resolved_path.read_bytes()
+        content = _read_vetted_file(resolved_path, settings.max_upload_bytes)
         filename = resolved_path.name
     elif isinstance(source, ImageSourceBase64):
         try:

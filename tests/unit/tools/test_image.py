@@ -10,7 +10,8 @@ import pytest
 import respx
 
 from roboflow_mcp.client import RoboflowClient
-from roboflow_mcp.errors import ConfigurationError
+from roboflow_mcp.config import ServerMode
+from roboflow_mcp.errors import ConfigurationError, ToolDisabledError
 from roboflow_mcp.models.image import ImageSearchResult, ImageSummary
 from roboflow_mcp.tools import image as image_tools
 from tests.conftest import SettingsFactory
@@ -46,9 +47,9 @@ _SEARCH_PAYLOAD: dict[str, Any] = {
     "results": [
         {
             "id": "img_abc",
-            "name": "container_001.jpg",
+            "name": "widget_001.jpg",
             "owner": "mayank",
-            "annotations": {"count": 3, "classes": {"box": 3}},
+            "annotations": {"count": 3, "classes": {"widget": 3}},
             "labels": [],
             "tags": ["sku-42", "2026-04"],
             "created": "2026-04-10T12:00:00Z",
@@ -56,7 +57,7 @@ _SEARCH_PAYLOAD: dict[str, Any] = {
         },
         {
             "id": "img_def",
-            "name": "container_002.jpg",
+            "name": "widget_002.jpg",
             "tags": ["sku-42"],
             "split": "valid",
         },
@@ -76,13 +77,13 @@ def _body(request: httpx.Request) -> dict[str, Any]:
 async def test_search_images_sends_tag_filter(
     settings_factory: SettingsFactory,
 ) -> None:
-    route = respx.post("https://api.roboflow.com/contoro/boxes/search").mock(
+    route = respx.post("https://api.roboflow.com/acme/widgets/search").mock(
         return_value=httpx.Response(200, json=_SEARCH_PAYLOAD)
     )
-    settings = settings_factory(workspace="contoro")
+    settings = settings_factory(workspace="acme")
     async with RoboflowClient(settings) as client:
         result = await image_tools.search_images_impl(
-            project="boxes",
+            project="widgets",
             workspace=None,
             tag="sku-42",
             client=client,
@@ -102,13 +103,13 @@ async def test_search_images_sends_tag_filter(
 async def test_search_images_clamps_limit_to_max(
     settings_factory: SettingsFactory,
 ) -> None:
-    route = respx.post("https://api.roboflow.com/contoro/boxes/search").mock(
+    route = respx.post("https://api.roboflow.com/acme/widgets/search").mock(
         return_value=httpx.Response(200, json=_SEARCH_PAYLOAD)
     )
-    settings = settings_factory(workspace="contoro")
+    settings = settings_factory(workspace="acme")
     async with RoboflowClient(settings) as client:
         await image_tools.search_images_impl(
-            project="boxes",
+            project="widgets",
             workspace=None,
             limit=9999,
             client=client,
@@ -122,13 +123,13 @@ async def test_search_images_clamps_limit_to_max(
 async def test_search_images_uses_default_fields(
     settings_factory: SettingsFactory,
 ) -> None:
-    route = respx.post("https://api.roboflow.com/contoro/boxes/search").mock(
+    route = respx.post("https://api.roboflow.com/acme/widgets/search").mock(
         return_value=httpx.Response(200, json=_SEARCH_PAYLOAD)
     )
-    settings = settings_factory(workspace="contoro")
+    settings = settings_factory(workspace="acme")
     async with RoboflowClient(settings) as client:
         await image_tools.search_images_impl(
-            project="boxes",
+            project="widgets",
             workspace=None,
             client=client,
             settings=settings,
@@ -143,13 +144,13 @@ async def test_search_images_uses_default_fields(
 async def test_search_images_honours_explicit_workspace(
     settings_factory: SettingsFactory,
 ) -> None:
-    route = respx.post("https://api.roboflow.com/other/boxes/search").mock(
+    route = respx.post("https://api.roboflow.com/other/widgets/search").mock(
         return_value=httpx.Response(200, json=_SEARCH_PAYLOAD)
     )
-    settings = settings_factory(workspace="contoro")
+    settings = settings_factory(workspace="acme")
     async with RoboflowClient(settings) as client:
         await image_tools.search_images_impl(
-            project="boxes",
+            project="widgets",
             workspace="other",
             client=client,
             settings=settings,
@@ -165,7 +166,7 @@ async def test_search_images_requires_workspace(
     async with RoboflowClient(settings) as client:
         with pytest.raises(ConfigurationError):
             await image_tools.search_images_impl(
-                project="boxes",
+                project="widgets",
                 workspace=None,
                 client=client,
                 settings=settings,
@@ -180,12 +181,12 @@ async def test_add_tags_posts_add_operation(
     settings_factory: SettingsFactory,
 ) -> None:
     route = respx.post(
-        "https://api.roboflow.com/contoro/boxes/images/img_abc/tags"
+        "https://api.roboflow.com/acme/widgets/images/img_abc/tags"
     ).mock(return_value=httpx.Response(200, json={"ok": True}))
-    settings = settings_factory(workspace="contoro")
+    settings = settings_factory(workspace="acme")
     async with RoboflowClient(settings) as client:
         result = await image_tools.add_image_tags_impl(
-            project="boxes",
+            project="widgets",
             image_id="img_abc",
             tags=["sku-42"],
             workspace=None,
@@ -205,12 +206,12 @@ async def test_remove_tags_posts_remove_operation(
     settings_factory: SettingsFactory,
 ) -> None:
     route = respx.post(
-        "https://api.roboflow.com/contoro/boxes/images/img_abc/tags"
+        "https://api.roboflow.com/acme/widgets/images/img_abc/tags"
     ).mock(return_value=httpx.Response(200, json={"ok": True}))
-    settings = settings_factory(workspace="contoro")
+    settings = settings_factory(workspace="acme")
     async with RoboflowClient(settings) as client:
         await image_tools.remove_image_tags_impl(
-            project="boxes",
+            project="widgets",
             image_id="img_abc",
             tags=["stale", "old"],
             workspace=None,
@@ -228,12 +229,12 @@ async def test_set_tags_posts_set_operation(
     settings_factory: SettingsFactory,
 ) -> None:
     route = respx.post(
-        "https://api.roboflow.com/contoro/boxes/images/img_abc/tags"
+        "https://api.roboflow.com/acme/widgets/images/img_abc/tags"
     ).mock(return_value=httpx.Response(200, json={"ok": True}))
-    settings = settings_factory(workspace="contoro")
+    settings = settings_factory(workspace="acme")
     async with RoboflowClient(settings) as client:
         await image_tools.set_image_tags_impl(
-            project="boxes",
+            project="widgets",
             image_id="img_abc",
             tags=["sku-42", "2026-04"],
             workspace=None,
@@ -246,14 +247,58 @@ async def test_set_tags_posts_set_operation(
     assert body == {"operation": "set", "tags": ["sku-42", "2026-04"]}
 
 
+@respx.mock
+async def test_add_tags_refuses_readonly_mode(
+    settings_factory: SettingsFactory,
+) -> None:
+    """Adding a tag writes to the dataset, so readonly mode must block it."""
+    route = respx.post(
+        "https://api.roboflow.com/acme/widgets/images/img_abc/tags"
+    ).mock(return_value=httpx.Response(200, json={"success": True}))
+    settings = settings_factory(workspace="acme", mode=ServerMode.READONLY)
+    async with RoboflowClient(settings) as client:
+        with pytest.raises(ToolDisabledError, match="readonly"):
+            await image_tools.add_image_tags_impl(
+                project="widgets",
+                image_id="img_abc",
+                tags=["sku-42"],
+                workspace=None,
+                client=client,
+                settings=settings,
+            )
+    assert not route.called
+
+
+@respx.mock
+async def test_add_tags_rejects_an_image_id_that_rewrites_the_path(
+    settings_factory: SettingsFactory,
+) -> None:
+    """``..`` plus ``#`` would turn a tag add into a POST on another endpoint."""
+    generate = respx.post("https://api.roboflow.com/acme/other/generate").mock(
+        return_value=httpx.Response(200, json={})
+    )
+    settings = settings_factory(workspace="acme")
+    async with RoboflowClient(settings) as client:
+        with pytest.raises(ValueError, match="path segment"):
+            await image_tools.add_image_tags_impl(
+                project="widgets",
+                image_id="../../other/generate#",
+                tags=["sku-42"],
+                workspace=None,
+                client=client,
+                settings=settings,
+            )
+    assert not generate.called
+
+
 async def test_remove_tags_requires_confirm(
     settings_factory: SettingsFactory,
 ) -> None:
-    settings = settings_factory(workspace="contoro")
+    settings = settings_factory(workspace="acme")
     async with RoboflowClient(settings) as client:
         with pytest.raises(ConfigurationError, match="confirm"):
             await image_tools.remove_image_tags_impl(
-                project="boxes",
+                project="widgets",
                 image_id="img_abc",
                 tags=["stale"],
                 workspace=None,
@@ -269,11 +314,11 @@ async def test_remove_tags_refuses_readonly_mode(
     from roboflow_mcp.config import ServerMode
     from roboflow_mcp.errors import ToolDisabledError
 
-    settings = settings_factory(workspace="contoro", mode=ServerMode.READONLY)
+    settings = settings_factory(workspace="acme", mode=ServerMode.READONLY)
     async with RoboflowClient(settings) as client:
         with pytest.raises(ToolDisabledError, match="readonly"):
             await image_tools.remove_image_tags_impl(
-                project="boxes",
+                project="widgets",
                 image_id="img_abc",
                 tags=["stale"],
                 workspace=None,
@@ -286,10 +331,10 @@ async def test_remove_tags_refuses_readonly_mode(
 async def test_search_dry_run_does_not_hit_api(
     settings_factory: SettingsFactory,
 ) -> None:
-    settings = settings_factory(workspace="contoro")
+    settings = settings_factory(workspace="acme")
     async with RoboflowClient(settings) as client:
         preview = await image_tools.search_images_impl(
-            project="boxes",
+            project="widgets",
             workspace=None,
             tag="sku-42",
             dry_run=True,
@@ -300,17 +345,17 @@ async def test_search_dry_run_does_not_hit_api(
     assert isinstance(preview, dict)
     assert preview["dry_run"] is True
     assert preview["method"] == "POST"
-    assert preview["path"].endswith("/boxes/search")
+    assert preview["path"].endswith("/widgets/search")
 
 
 async def test_tag_ops_reject_empty_list(
     settings_factory: SettingsFactory,
 ) -> None:
-    settings = settings_factory(workspace="contoro")
+    settings = settings_factory(workspace="acme")
     async with RoboflowClient(settings) as client:
         with pytest.raises(ValueError, match="tags"):
             await image_tools.add_image_tags_impl(
-                project="boxes",
+                project="widgets",
                 image_id="img_abc",
                 tags=[],
                 workspace=None,
@@ -325,7 +370,7 @@ async def test_image_tools_registered_on_server(
 ) -> None:
     from roboflow_mcp.server import build_server
 
-    settings = settings_factory(workspace="contoro")
+    settings = settings_factory(workspace="acme")
     mcp = build_server(settings)
     names = {t.name for t in await mcp.list_tools()}
 

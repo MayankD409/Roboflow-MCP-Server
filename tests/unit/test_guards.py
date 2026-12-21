@@ -14,7 +14,9 @@ from roboflow_mcp.guards import (
     check_workspace_allowed,
     destructive,
     is_tool_enabled,
+    quota_heavy,
     validate_bounds,
+    writes,
 )
 
 
@@ -91,16 +93,16 @@ def test_is_tool_enabled_returns_false_when_not_in_allow_list() -> None:
 
 
 def test_empty_workspace_allowlist_permits_anything() -> None:
-    check_workspace_allowed("contoro", frozenset())
+    check_workspace_allowed("acme", frozenset())
 
 
 def test_workspace_allowlist_rejects_unknown() -> None:
     with pytest.raises(ToolDisabledError, match="WORKSPACE_ALLOWLIST"):
-        check_workspace_allowed("other", frozenset({"contoro"}))
+        check_workspace_allowed("other", frozenset({"acme"}))
 
 
 def test_workspace_allowlist_accepts_listed() -> None:
-    check_workspace_allowed("contoro", frozenset({"contoro", "acme"}))
+    check_workspace_allowed("acme", frozenset({"acme", "acme-labs"}))
 
 
 # ---- destructive decorator ----
@@ -163,6 +165,60 @@ def test_destructive_flag_is_set_on_wrapper() -> None:
         return None
 
     assert _impl._roboflow_mcp_destructive is True  # type: ignore[attr-defined]
+
+
+# ---- writes / quota_heavy ----
+
+
+def test_server_mode_ordering() -> None:
+    assert ServerMode.FULL.at_least(ServerMode.CURATE)
+    assert ServerMode.CURATE.at_least(ServerMode.CURATE)
+    assert not ServerMode.READONLY.at_least(ServerMode.CURATE)
+    assert not ServerMode.CURATE.at_least(ServerMode.FULL)
+
+
+async def test_writes_refuses_readonly_mode() -> None:
+    @writes
+    async def _impl(*, settings: RoboflowSettings) -> str:
+        return "wrote"
+
+    with pytest.raises(ToolDisabledError, match="readonly"):
+        await _impl(settings=_settings(mode=ServerMode.READONLY))
+
+
+async def test_writes_runs_in_curate_without_confirm() -> None:
+    @writes
+    async def _impl(*, settings: RoboflowSettings) -> str:
+        return "wrote"
+
+    assert await _impl(settings=_settings(mode=ServerMode.CURATE)) == "wrote"
+
+
+async def test_quota_heavy_refuses_curate_mode() -> None:
+    @quota_heavy
+    async def _impl(*, confirm: str = "", settings: RoboflowSettings) -> str:
+        return "spent"
+
+    with pytest.raises(ToolDisabledError, match="ROBOFLOW_MCP_MODE=full to"):
+        await _impl(confirm="yes", settings=_settings(mode=ServerMode.CURATE))
+
+
+async def test_quota_heavy_requires_confirm_in_full_mode() -> None:
+    @quota_heavy
+    async def _impl(*, confirm: str = "", settings: RoboflowSettings) -> str:
+        return "spent"
+
+    with pytest.raises(ConfigurationError, match="confirm"):
+        await _impl(confirm="", settings=_settings(mode=ServerMode.FULL))
+
+
+async def test_quota_heavy_runs_in_full_mode_when_confirmed() -> None:
+    @quota_heavy
+    async def _impl(*, confirm: str = "", settings: RoboflowSettings) -> str:
+        return "spent"
+
+    result = await _impl(confirm="yes", settings=_settings(mode=ServerMode.FULL))
+    assert result == "spent"
 
 
 # ---- validate_bounds ----

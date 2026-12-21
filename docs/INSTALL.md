@@ -12,7 +12,7 @@ script `mcp-server-roboflow`.
 > Security note: prefer `uvx` to pinned installs. `uvx mcp-server-roboflow`
 > fetches the latest release on each launch so security fixes land without
 > an explicit upgrade step. If you need a fixed version, use
-> `uvx mcp-server-roboflow@0.2.0`.
+> `uvx mcp-server-roboflow@0.4.0`.
 
 ## Claude Code
 
@@ -31,8 +31,8 @@ Optional hardening flags:
 claude mcp add roboflow \
   --scope user \
   --env ROBOFLOW_API_KEY=your_key_here \
-  --env ROBOFLOW_WORKSPACE=contoro \
-  --env ROBOFLOW_MCP_WORKSPACE_ALLOWLIST=contoro \
+  --env ROBOFLOW_WORKSPACE=acme \
+  --env ROBOFLOW_MCP_WORKSPACE_ALLOWLIST=acme \
   --env ROBOFLOW_MCP_MODE=curate \
   --env ROBOFLOW_MCP_AUDIT_LOG=$HOME/.roboflow-mcp-audit.jsonl \
   -- uvx mcp-server-roboflow
@@ -51,7 +51,7 @@ Edit `~/Library/Application Support/Claude/claude_desktop_config.json`
       "args": ["mcp-server-roboflow"],
       "env": {
         "ROBOFLOW_API_KEY": "your_key_here",
-        "ROBOFLOW_WORKSPACE": "contoro",
+        "ROBOFLOW_WORKSPACE": "acme",
         "ROBOFLOW_MCP_MODE": "readonly"
       }
     }
@@ -197,8 +197,10 @@ workspace metadata. If it doesn't, check:
 - **"ROBOFLOW_API_URL must use https://"**: the default is correct; this
   fires when you've set a custom `ROBOFLOW_API_URL` to an `http://`
   address. Set `ROBOFLOW_MCP_ALLOW_INSECURE=1` for local dev only.
-- **"destructive operations are blocked"**: the server is in readonly mode
-  (the default). Set `ROBOFLOW_MCP_MODE=curate` to enable tag removals.
+- **"write operations are blocked"** or **"destructive operations are
+  blocked"**: the server is in readonly mode (the default). Set
+  `ROBOFLOW_MCP_MODE=curate` to enable writes; version generation needs
+  `full`.
 - **"Client-side rate limit reached"**: you've hit the built-in token
   bucket. Raise `ROBOFLOW_MCP_RATE_LIMIT_PER_MINUTE` and
   `ROBOFLOW_MCP_RATE_LIMIT_PER_HOUR`, or wait out the window.

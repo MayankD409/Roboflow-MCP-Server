@@ -12,7 +12,7 @@ required to call it.
   - `full` — full only
 - **Destructive** tools additionally require `confirm="yes"`.
 - Every tool accepts `dry_run=True` to preview the HTTP request without
-  calling the API.
+  calling the API. The mode and confirm checks still apply.
 
 ## Workspace + project
 
@@ -37,8 +37,8 @@ required to call it.
 |---|---|---|
 | `roboflow_upload_image` | curate | `POST /dataset/{project}/upload` (multipart) |
 | `roboflow_upload_images_batch` | curate | fan-out w/ concurrency=1–16 |
-| `roboflow_delete_image` | curate (destructive) | `DELETE /{ws}/{project}/images/{id}` |
-| `roboflow_upload_annotation` | curate | `POST /dataset/{project}/annotate/{id}` (COCO / YOLO / Pascal VOC / CreateML / Roboflow JSON) |
+| `roboflow_delete_image` | curate (destructive) | `DELETE /{ws}/{project}/images` with `{"images": [id]}` |
+| `roboflow_upload_annotation` | curate | `POST /dataset/{project}/annotate/{id}?name=annotation.<ext>` (COCO / YOLO / Pascal VOC / CreateML / other JSON) |
 | `roboflow_get_image` | readonly | `GET /{ws}/{project}/images/{id}` |
 | `roboflow_list_image_batches` | readonly | `GET /{ws}/{project}/batches` |
 
@@ -60,23 +60,11 @@ request is built. See `docs/SECURITY_MODEL.md` threats T3/T4/T8.
 | Tool | Scope | Wraps |
 |---|---|---|
 | `roboflow_list_annotation_jobs` | readonly | `GET /{ws}/{project}/jobs` |
-| `roboflow_add_reviewed_to_dataset` | curate (destructive) | `POST {app}/datasets/addImagesFromJobToDataset` per job |
 
 `roboflow_list_annotation_jobs` reads the Annotate-tab queues; jobs
-whose images are all approved are flagged `ready_to_add`.
-
-`roboflow_add_reviewed_to_dataset` moves every fully-reviewed job into
-the dataset with train/valid/test counts that land on the requested
-global ratios (default 70/20/10). Roboflow has **no public API** for
-this action, so the tool replays the web app's internal endpoint and
-requires `ROBOFLOW_SESSION_COOKIE` — the Cookie header from a logged-in
-app.roboflow.com browser session. Session cookies expire; on 401/403
-the error tells you to refresh the value. Treat the cookie as a
-full-account credential (it is scrubbed from logs like the API key).
-If Roboflow ever changes the internal contract, the tool aborts on the
-first response that doesn't match `{"success": true, "numImagesAdded": N}`;
-re-running after a partial failure picks up exactly the remaining jobs
-because added jobs leave the review queue server-side.
+whose images are all approved are flagged `ready_to_add`. Moving them
+into the dataset ("Add to Dataset") has no public REST endpoint, so do it
+in Roboflow's web app or with Roboflow's own MCP server.
 
 ## Dataset versions (v0.3)
 
@@ -87,13 +75,14 @@ because added jobs leave the review queue server-side.
 | `roboflow_create_version` | full (destructive-of-quota) | `POST /{ws}/{project}/generate` (async) |
 | `roboflow_get_version_generation_status` | readonly | poll `GET /{ws}/{project}/{version}` |
 | `roboflow_export_version` | readonly | `GET /{ws}/{project}/{version}/{format}` |
-| `roboflow_delete_version` | full (destructive) | `DELETE /{ws}/{project}/{version}` |
-| `roboflow_download_export` | full (destructive-to-fs) | streams the signed zip URL to local disk |
+| `roboflow_delete_version` | curate (destructive) | `DELETE /{ws}/{project}/{version}` |
+| `roboflow_download_export` | curate (destructive-to-fs) | streams the export link (redirects followed, every hop SSRF-checked, no API key) to local disk |
 
 ### Supported export formats
 
-`coco`, `yolov5`, `yolov8`, `yolov11`, `pascal-voc`, `createml`,
-`tfrecord`, `multiclass`.
+Roboflow's own format ids: `coco`, `yolov5pytorch`, `yolov8`, `yolov11`,
+`voc` (Pascal VOC), `createml`, `tfrecord`, `multiclass`. Which ones a
+version can export depends on the project type.
 
 ## Resources
 

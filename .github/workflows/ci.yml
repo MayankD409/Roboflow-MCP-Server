@@ -103,3 +103,21 @@ jobs:
         uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2.3.9
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  container:
+    name: container smoke test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+
+      - name: Build image
+        run: docker build --tag mcp-server-roboflow:ci .
+
+      - name: Server answers an MCP initialize request
+        # Runs the real entrypoint: the server reads one JSON-RPC request
+        # from stdin, replies, and exits on EOF. A venv that can't find its
+        # interpreter fails here instead of on a user's machine.
+        run: |
+          printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"ci","version":"0"}}}' \
+            | docker run --rm -i -e ROBOFLOW_API_KEY=ci-placeholder mcp-server-roboflow:ci \
+            | grep '"serverInfo"'

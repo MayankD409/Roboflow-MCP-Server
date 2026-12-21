@@ -81,4 +81,4 @@ Don't take feedback personally; we're reviewing the code, not you.
 
 ## Releasing
 
-Maintainer only. See the release section of `docs/TOOLS.md` once we cut `v0.1.0`.
+Maintainer only. See [docs/RELEASING.md](docs/RELEASING.md).

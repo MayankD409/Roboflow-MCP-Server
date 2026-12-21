@@ -25,24 +25,24 @@ from .tools import version as version_tools
 from .tools import workspace as workspace_tools
 
 _INSTRUCTIONS = (
-    "Hardened Roboflow MCP server (v0.3). Covers workspace/project read, "
+    "Hardened Roboflow MCP server. Covers workspace/project read, "
     "image search + tag CRUD, image upload (URL / local path / base64), "
     "annotation upload (COCO / YOLO / Pascal VOC / CreateML / Roboflow "
     "JSON), project + version lifecycle, and streaming dataset export. "
-    "Set ROBOFLOW_API_KEY in the environment. Destructive operations "
-    "(remove/replace tags, delete image/version, download export) "
-    "require ROBOFLOW_MCP_MODE=curate or full AND a literal "
-    "confirm='yes' argument. Use dry_run=True to preview any tool "
-    "without hitting the API. URL uploads go through an SSRF guard; "
+    "Set ROBOFLOW_API_KEY in the environment. The default mode, "
+    "ROBOFLOW_MCP_MODE=readonly, allows reads only: every write (tag "
+    "add, uploads, annotations) needs curate or full. Destructive "
+    "operations (remove/replace tags, delete image/version, download "
+    "export) also need a literal confirm='yes' argument, and version "
+    "generation needs full mode plus confirm='yes'. Use dry_run=True to "
+    "preview a call without hitting the API (the mode and confirm checks "
+    "still apply). URL uploads go through an SSRF guard; "
     "path uploads go through a path-traversal guard and must live under "
     "ROBOFLOW_MCP_UPLOAD_ROOTS; every image is validated with Pillow "
     "before upload. Every invocation is recorded in the JSONL audit "
-    "log at ROBOFLOW_MCP_AUDIT_LOG (stderr if unset). Annotation-job "
-    "tools list Annotate-tab review queues and move fully-reviewed job "
-    "images into the dataset; roboflow_add_reviewed_to_dataset "
-    "additionally needs ROBOFLOW_SESSION_COOKIE (an app.roboflow.com "
-    "browser-session cookie) because Roboflow has no public API for "
-    "that action."
+    "log at ROBOFLOW_MCP_AUDIT_LOG (stderr if unset). "
+    "roboflow_list_annotation_jobs lists the Annotate-tab job queues and "
+    "flags jobs ready to add to the dataset."
 )
 
 
@@ -59,14 +59,7 @@ def build_server(
     and build fresh instances.
     """
     settings = settings or RoboflowSettings()
-    session_cookie = (
-        settings.session_cookie.get_secret_value() if settings.session_cookie else ""
-    )
-    configure_logging(
-        settings.log_level,
-        secret=settings.api_key.get_secret_value(),
-        extra_secrets=(session_cookie,) if session_cookie else None,
-    )
+    configure_logging(settings.log_level, secret=settings.api_key.get_secret_value())
     http_client = client or RoboflowClient(settings)
     audit_logger = audit or AuditLogger(path=settings.audit_log_path)
     mcp = FastMCP(name="mcp-server-roboflow", instructions=_INSTRUCTIONS)

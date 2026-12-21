@@ -7,6 +7,80 @@ this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Security
+
+- The private API key is attached only to requests for the
+  `ROBOFLOW_API_URL` host. Export downloads used to append it to every
+  URL, sending it to the storage host or to any host a model passed as
+  `download_url`.
+- Model-supplied ids can no longer traverse API paths. `..`, `/`, `?`
+  and `#` in a project, version or image id let httpx resolve a request
+  into another workspace (past `ROBOFLOW_MCP_WORKSPACE_ALLOWLIST`) or onto
+  another endpoint.
+- `ROBOFLOW_MCP_MODE=readonly`, the default, now refuses every write.
+  Tag adds, image uploads and annotation uploads used to run in it.
+- Path uploads open the approved file without following symlinks and
+  read only up to `ROBOFLOW_MCP_MAX_UPLOAD_BYTES`, so a symlink swapped
+  in after the path check can't pull in a file from outside the upload
+  roots.
+- Export downloads run the SSRF guard on every redirect hop.
+- The SSRF guard also refuses addresses that aren't globally routable,
+  such as CGNAT 100.64.0.0/10, home of Alibaba Cloud's metadata service.
+- Refreshed the flagged packages in `uv.lock` to clear pip-audit
+  advisories: Pillow 13.0.0, mcp 1.30.0, PyJWT 2.15.1, cryptography
+  51.0.1, certifi, urllib3 and dev tools. Pillow 13 needs Python 3.11+,
+  so Python 3.10 installs still resolve Pillow 12.3.0.
+
+### Fixed
+
+- `roboflow_upload_annotation` sends the annotation file name Roboflow
+  reads the format from (`annotation.coco.json`, `annotation.txt`,
+  `annotation.xml`, `annotation.createml.json`) and puts `labelmap` in
+  the JSON body. It used to send format words, so Roboflow couldn't tell
+  the formats apart.
+- `roboflow_delete_image` calls Roboflow's documented endpoint,
+  `DELETE /{ws}/{project}/images` with `{"images": [id]}`.
+- `roboflow_download_export` follows the redirect Roboflow's export
+  link answers with, keeps signed query strings intact, and maps error
+  statuses to typed errors instead of crashing with `ResponseNotRead`.
+  It streams into `<zip>.part` and replaces the zip only when complete,
+  so a failed re-download no longer deletes the export already on disk.
+- The circuit breaker no longer counts 4xx responses (400, 409, 422...)
+  as server failures; any answer below 500 resets it. A failed request
+  after the cooldown reopens it at once instead of allowing another
+  `threshold` failures.
+- The Docker image starts: its virtualenv is now built on the same
+  Python (Debian 12's 3.11) the distroless runtime ships. Images up to
+  0.4.0 fail to start. A CI job now builds the image and checks the
+  server answers `initialize`.
+- The docs match the code (architecture, threat model, tool scopes,
+  audit-log fields, README configuration).
+
+### Changed
+
+- Export formats use Roboflow's ids: `voc` and `yolov5pytorch` replace
+  `pascal-voc` and `yolov5`, which Roboflow rejects.
+- `roboflow_create_version` needs `ROBOFLOW_MCP_MODE=full`, as the docs
+  always said; it used to run in `curate`.
+- `roboflow_upload_annotation` takes `labelmap` as an object mapping
+  class ids to names (e.g. `{"0": "widget"}`) instead of a string.
+- Workspace, project, version and image ids must be single path
+  segments of letters, digits, `.`, `_` and `-` (not starting with `.`);
+  anything else is refused with a `ValueError` before any request.
+- Example data uses neutral placeholder names (`acme` / `widgets`).
+
+### Removed
+
+- `roboflow_add_reviewed_to_dataset`, with the `ROBOFLOW_SESSION_COOKIE`
+  and `ROBOFLOW_APP_URL` settings and `RoboflowClient.request_app_session`.
+  It replayed a private app.roboflow.com endpoint, reverse-engineered from
+  the web app, with a browser session cookie: a full-account credential
+  on an undocumented contract that could break at any time. Use
+  Roboflow's web app or its own MCP server to add reviewed jobs to the
+  dataset; `roboflow_list_annotation_jobs` still flags which are ready.
+- The `[sdk]` extra. Nothing imports the Roboflow SDK; dropping it
+  removes 15 packages from the lockfile.
+
 ## [0.4.0] - 2026-07-13
 
 ### Added — annotation jobs
